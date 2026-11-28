@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useCart } from "@/lib/cart";
 import { money } from "@/lib/data";
+import { addOrder, type Order } from "@/lib/admin";
 
 export default function CheckoutPage() {
   const { items, subtotal, clear } = useCart();
@@ -53,6 +54,30 @@ export default function CheckoutPage() {
     e.preventDefault();
     if (method === "pay-now") return; // Stripe not connected yet
     const ref = `BF-${Math.floor(100000 + Math.random() * 900000)}`;
+    const shipping = subtotal >= 99 ? 0 : 9.99;
+    const order: Order = {
+      ref,
+      date: new Date().toISOString(),
+      name,
+      email,
+      company,
+      items: items.map((i) => ({
+        productSlug: i.productSlug,
+        productName: i.productName,
+        sku: i.sku,
+        configSummary: i.configSummary,
+        unitPrice: i.unitPrice,
+        qty: i.qty,
+        logoName: i.logoName,
+      })),
+      subtotal,
+      shipping,
+      total: subtotal + shipping,
+      status: "New",
+      revisionsUsed: 0,
+    };
+    // v2: saved in this browser (localStorage) — the admin reads it from here.
+    addOrder(order);
     setOrderRef(ref);
     setSubmitted(true);
     clear();
@@ -108,8 +133,9 @@ export default function CheckoutPage() {
             Submit Order — Get My Free Proof →
           </button>
           <p className="text-xs text-slate-500">
-            This is a demo checkout in v1: no payment is processed and no order is sent to a server.
-            Your details above are only used to show the confirmation screen.
+            No payment is processed in v2. Your order is saved in this browser and
+            appears in the store admin (Orders) on this device — view it at /admin.
+            The art team emails your free proof in v2 by hand; automatic email is not connected yet.
           </p>
         </form>
 

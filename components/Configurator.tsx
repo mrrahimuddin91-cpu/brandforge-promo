@@ -13,10 +13,15 @@ import {
   type LanyardProduct,
 } from "@/lib/data";
 import { useCart } from "@/lib/cart";
+import { loadProductOverrides, withOverride } from "@/lib/admin";
 import LanyardArt from "./LanyardArt";
 
 export default function Configurator({ product }: { product: LanyardProduct }) {
   const { addItem } = useCart();
+  // Admin product overrides (this browser, v2) — price/min-qty edits in /admin/products.
+  const [effective] = useState<LanyardProduct>(
+    () => withOverride(product, loadProductOverrides()[product.slug]),
+  );
   const [length, setLength] = useState("36 in");
   const [width, setWidth] = useState(WIDTHS[1]);
   const [attachment, setAttachment] = useState(ATTACHMENTS[0]);
@@ -29,10 +34,10 @@ export default function Configurator({ product }: { product: LanyardProduct }) {
   const [added, setAdded] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const baseUnit = unitPriceFor(product, Math.max(qty, product.minQty));
+  const baseUnit = unitPriceFor(effective, Math.max(qty, effective.minQty));
   const unitPrice = baseUnit + width.add + attachment.add;
-  const total = unitPrice * Math.max(qty, product.minQty);
-  const belowMin = qty < product.minQty;
+  const total = unitPrice * Math.max(qty, effective.minQty);
+  const belowMin = qty < effective.minQty;
 
   const configSummary = useMemo(
     () =>
@@ -182,7 +187,7 @@ export default function Configurator({ product }: { product: LanyardProduct }) {
 
         <div>
           <label htmlFor="qty" className="font-bold text-navy">
-            8. Quantity <span className="font-normal text-slate-500">(minimum {product.minQty})</span>
+            8. Quantity <span className="font-normal text-slate-500">(minimum {effective.minQty})</span>
           </label>
           <div className="mt-2 flex items-center gap-2">
             <button type="button" aria-label="Decrease quantity" onClick={() => setQty((q) => Math.max(1, q - 1))}
@@ -196,11 +201,11 @@ export default function Configurator({ product }: { product: LanyardProduct }) {
           </div>
           {belowMin && (
             <p className="mt-2 text-sm font-semibold text-red-600">
-              Minimum order for this style is {product.minQty}. Increase the quantity to continue.
+              Minimum order for this style is {effective.minQty}. Increase the quantity to continue.
             </p>
           )}
           <div className="mt-3 flex flex-wrap gap-2">
-            {product.tiers.map((t) => (
+            {effective.tiers.map((t) => (
               <button key={t.qty} type="button" onClick={() => setQty(t.qty)}
                 className={`rounded-full border px-3 py-1 text-xs font-bold ${qty === t.qty ? "border-navy bg-navy text-white" : "border-slate-300 hover:border-navy"}`}>
                 {t.qty} · {money(t.price)}/ea
@@ -215,7 +220,7 @@ export default function Configurator({ product }: { product: LanyardProduct }) {
             <span className="text-2xl font-black text-navy">{money(total)}</span>
           </div>
           <p className="text-sm text-slate-600">
-            {Math.max(qty, product.minQty)} × {money(unitPrice)} each · Free digital proof included · Free shipping over $99
+            {Math.max(qty, effective.minQty)} × {money(unitPrice)} each · Free digital proof included · Free shipping over $99
           </p>
           <button type="button" onClick={addToCart} disabled={belowMin}
             className="mt-3 w-full rounded-lg bg-forge px-4 py-3 font-bold text-white hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50">

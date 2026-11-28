@@ -24,10 +24,22 @@
 - `npm install`, `npm run build`, `npm run lint` — see commit message / build log for results.
 - Routes verified by starting the production server and curling `/`, `/lanyards`, `/lanyards/dye-sublimation`, `/cart`, `/checkout`, `/faq`.
 
-## Intentionally deferred
-- Medusa v2 backend + admin panel
+## v2 — Store admin (2026-11-28)
+- Admin lives inside this same Next.js app at `/admin` — no extra hosting, so Netlify deploys it with the storefront.
+- Login: password gate, password `brandforge-admin`, state in sessionStorage. This is a demo gate only (client-side, in code) — NOT production auth; replace with real auth + Medusa before real customer data is stored.
+- Checkout now saves every "See Design, Pay Later" order to localStorage (`brandforge_orders`) with ref, date, customer, items/options, totals and status. The admin reads the same key. Orders are browser-only in v2.
+- Dashboard: total orders, real revenue (samples excluded), pending proofs, in-production count, recent 5 orders.
+- Orders: full table + detail, status pipeline New → Proof Sent → Proof Approved → In Production → Shipped → Delivered, plus Cancelled. Status changes persist in localStorage.
+- Products: edit from-price, min qty, active/inactive for the 8 lanyards. Stored as overrides in localStorage (`brandforge_product_overrides`); the storefront applies them client-side in ProductCard and the Configurator. `lib/data.ts` remains the source of truth.
+- Proofs: orders with status New / Proof Sent, with "Mark proof sent" and "Approve proof" buttons. Rules noted in the page: 5 free revisions, then $10 each; 48h auto-production on standard orders, 6h on rush ≤4 days, 1h on 2-day rush.
+- Customers: derived from orders (name, email, company, order count, total spent).
+- Settings: store name, contact email, free-shipping threshold, support note — saved in localStorage (`brandforge_settings`).
+- Seed data: if no orders exist, 3 orders labelled SAMPLE everywhere are shown (Acme Corp, Riverside High School, Northside Nonprofit); a "Clear sample orders" button removes them. Sample revenue is never counted as real revenue.
+- Live site: https://gleeful-rugelach-34c118.netlify.app/ (Netlify auto-deploys from main).
+
+## Intentionally deferred (after v2)
+- Medusa v2 backend — replaces browser storage with Postgres, real auth, server orders, email sending
 - Stripe payments (Pay Now)
-- Vercel deployment (Vercel not connected yet)
 - Real artwork/proof backend, email sending, form backends
 - Live wristbands / pins / stickers / apparel / drinkware / can-cooler categories
 - Search, reviews, accounts, reseller/drop-ship features
