@@ -358,3 +358,112 @@ export const SHOP_BY_USE = [
 ];
 
 export const money = (n: number) => `$${n.toFixed(2)}`;
+
+// ---- v4: transparent pricing + in-hands delivery (research §2, §4, §6) ----
+// No setup fee is charged on BrandForge launch pricing: artwork and setup
+// are included ($0), so the all-in total is products + shipping (+ tax,
+// calculated at checkout). Shipping is free over $99, otherwise $9.99 flat.
+
+export const FREE_SHIPPING_THRESHOLD = 99;
+export const FLAT_SHIPPING = 9.99;
+
+/** Flat shipping for an order subtotal (free over the threshold). */
+export function shippingFor(subtotal: number): number {
+  return subtotal >= FREE_SHIPPING_THRESHOLD || subtotal <= 0 ? 0 : FLAT_SHIPPING;
+}
+
+/** Add (or subtract, with negative days) business days, skipping Sat/Sun. */
+export function addBusinessDays(from: Date, days: number): Date {
+  const d = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+  const step = days >= 0 ? 1 : -1;
+  let remaining = Math.abs(days);
+  while (remaining > 0) {
+    d.setDate(d.getDate() + step);
+    const day = d.getDay();
+    if (day !== 0 && day !== 6) remaining -= 1;
+  }
+  return d;
+}
+
+export function formatShortDate(d: Date): string {
+  return d.toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+export function toDateInputValue(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+/**
+ * In-hands estimate for an order placed today. Production is 1–4 business
+ * days AFTER proof approval (proof takes 2–4 business hours), plus shipping
+ * time — so the earliest realistic in-hands date is ~4 business days out
+ * and the typical one ~7. Labelled as an estimate everywhere it is shown.
+ */
+export function inHandsEstimate(from: Date = new Date()): {
+  earliest: Date;
+  typical: Date;
+} {
+  return {
+    earliest: addBusinessDays(from, 4),
+    typical: addBusinessDays(from, 7),
+  };
+}
+
+/**
+ * Latest order-by date for a given in-hands/event date on standard
+ * production: 7 business days before the event (1 proof + up to 4
+ * production + shipping buffer). Estimate — rush is via quote.
+ */
+export function orderByDate(eventDate: Date): Date {
+  return addBusinessDays(eventDate, -7);
+}
+
+// ---- v4: shop by use-case (research §3, §8) ----
+
+export type UseCase = {
+  slug: string;
+  name: string;
+  note: string;
+  /** bestFor tags on products that match this use-case. */
+  tags: string[];
+};
+
+export const USE_CASES: UseCase[] = [
+  {
+    slug: "trade-shows-events",
+    name: "Trade Shows & Events",
+    note: "Badges, lanyards & booth giveaways for every attendee",
+    tags: ["Trade shows", "Conferences", "Festivals", "Large giveaways"],
+  },
+  {
+    slug: "employee-gifts-onboarding",
+    name: "Employee Gifts & Onboarding",
+    note: "Onboarding kits, recognition & holiday gifts for your team",
+    tags: ["Offices", "Corporate events", "Executive staff", "Daily ID badges"],
+  },
+  {
+    slug: "schools-teams",
+    name: "Schools & Teams",
+    note: "Student IDs, clubs, teams, spirit wear & fundraisers",
+    tags: ["Schools", "Sports teams", "Memberships"],
+  },
+  {
+    slug: "nonprofits-fundraisers",
+    name: "Nonprofits & Fundraisers",
+    note: "Awareness bands, pins & fundraiser items for your cause",
+    tags: ["Volunteers", "Giveaways", "Memberships"],
+  },
+  {
+    slug: "holiday-corporate-gifts",
+    name: "Holiday & Corporate Gifts",
+    note: "Year-end gifts & client thank-yous, ordered in time",
+    tags: ["Corporate events", "Executive staff", "Brand launches", "VIP passes"],
+  },
+];

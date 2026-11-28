@@ -33,6 +33,11 @@ export default function ProductCard({ product }: { product: ManagedProduct }) {
           )}
           {money(product.fromPrice)} <span className="text-sm font-semibold text-slate-500">/ each</span>
         </p>
+        {/* Research §4/§8: never a from-price without its quantity. */}
+        <p className="text-xs font-semibold text-slate-600">
+          From {money(product.fromPrice)} each at{" "}
+          {Math.max(...product.tiers.map((t) => t.qty)).toLocaleString()}+
+        </p>
         <p className="text-xs text-slate-500">Price falls as quantity rises — see tier table on the product page.</p>
         {product.badge && (
           <p className="mt-2 inline-block rounded bg-amber-100 px-2 py-1 text-xs font-bold text-amber-800">

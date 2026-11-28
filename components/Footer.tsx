@@ -50,6 +50,10 @@ export default function Footer() {
             Online-first US supplier. We ship to all 50 states. Prices shown
             are launch pricing and may change with quantity and options.
           </p>
+          <p className="mt-2 text-xs leading-relaxed text-slate-400">
+            Payment: See Design, Pay Later · Net 30 / PO on approved business
+            orders (via quote) · Card payments coming soon.
+          </p>
         </div>
       </div>
       <div className="border-t border-white/10 py-4 text-center text-xs text-slate-400">

@@ -57,6 +57,10 @@ export type Order = {
   status: OrderStatus;
   isSample?: boolean;
   revisionsUsed?: number;
+  /** In-hands / event date the buyer entered at checkout (v4). */
+  deliveryDate?: string;
+  /** Buyer asked for Net 30 / pay by PO (v4, via quote/invoice flow). */
+  poRequested?: boolean;
 };
 
 export const SAMPLE_ORDERS: Order[] = [

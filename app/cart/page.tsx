@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCart } from "@/lib/cart";
-import { money } from "@/lib/data";
+import { FREE_SHIPPING_THRESHOLD, money, shippingFor } from "@/lib/data";
 
 export default function CartPage() {
   const { items, subtotal, updateQty, removeItem } = useCart();
@@ -19,11 +19,39 @@ export default function CartPage() {
     );
   }
 
-  const shipping = subtotal >= 99 ? 0 : 9.99;
+  const shipping = shippingFor(subtotal);
+  const remaining = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
+  const progress = Math.min(100, Math.round((subtotal / FREE_SHIPPING_THRESHOLD) * 100));
+
+  const cartSummary = items
+    .map((i) => `${i.qty} × ${i.productName} (${i.sku}) — ${i.configSummary} — ${money(i.unitPrice * i.qty)}`)
+    .join("\n");
+  const emailHref = `mailto:?subject=${encodeURIComponent("My BrandForge cart")}&body=${encodeURIComponent(
+    `My BrandForge Promo cart:\n\n${cartSummary}\n\nSubtotal ${money(subtotal)} · Shipping ${shipping === 0 ? "free" : money(shipping)} · Total ${money(subtotal + shipping)}\n\n(Cart saved in this browser — emailing it to yourself lets you finish on another device.)`,
+  )}`;
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10">
       <h1 className="text-3xl font-black text-navy">Your cart</h1>
+      <p className="mt-2 text-slate-600">
+        Guest checkout — no account needed. Every line gets a free proof before
+        production.
+      </p>
+
+      {/* Free-shipping progress (research §4): a threshold bar, not a footnote. */}
+      <div className="mt-6 rounded-xl border border-slate-200 p-4">
+        {remaining > 0 ? (
+          <p className="text-sm font-bold text-navy">
+            You&apos;re {money(remaining)} away from free shipping
+          </p>
+        ) : (
+          <p className="text-sm font-bold text-green-700">✓ Free shipping applied (orders over $99).</p>
+        )}
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200">
+          <div className="h-full rounded-full bg-forge" style={{ width: `${progress}%` }} />
+        </div>
+      </div>
+
       <div className="mt-6 space-y-4">
         {items.map((item) => (
           <div key={item.id} className="rounded-xl border border-slate-200 p-4 sm:flex sm:items-center sm:gap-4">
@@ -33,6 +61,9 @@ export default function CartPage() {
               <p className="text-sm text-slate-600">SKU {item.sku} · {item.configSummary}</p>
               {item.logoName && <p className="text-sm text-slate-500">Logo: {item.logoName}</p>}
               <p className="text-sm text-slate-600">{money(item.unitPrice)} each</p>
+              <p className="mt-1 text-xs font-semibold text-green-700">
+                Free proof before production · Delivery by your event date — confirm it at checkout
+              </p>
             </div>
             <div className="mt-3 flex items-center gap-2 sm:mt-0">
               <button type="button" aria-label="Decrease quantity" onClick={() => updateQty(item.id, item.qty - 1)}
@@ -56,10 +87,10 @@ export default function CartPage() {
           <span className="font-bold">{shipping === 0 ? "Free" : money(shipping)}</span>
         </div>
         <p className="mt-1 text-xs text-slate-500">
-          {shipping === 0 ? "Free shipping applied (orders over $99)." : "Free shipping on orders over $99."} Final shipping is confirmed at checkout.
+          Artwork &amp; setup included ($0). Tax is calculated at checkout.
         </p>
         <div className="mt-3 flex justify-between border-t border-slate-200 pt-3 text-lg font-black text-navy">
-          <span>Total</span><span>{money(subtotal + shipping)}</span>
+          <span>All-in total</span><span>{money(subtotal + shipping)}</span>
         </div>
         <Link href="/checkout" className="mt-4 block rounded-lg bg-forge px-4 py-3 text-center font-bold text-white hover:bg-orange-600">
           Continue to Checkout →
@@ -67,6 +98,13 @@ export default function CartPage() {
         <Link href="/lanyards" className="mt-3 block text-center text-sm font-bold text-navy underline">
           Continue shopping
         </Link>
+        <a href={emailHref} className="mt-2 block text-center text-sm font-bold text-navy underline">
+          Email me this cart
+        </a>
+        <p className="mt-4 text-center text-xs text-slate-600">
+          Free proof · Delivery guarantee · 30-day remake-or-refund ·{" "}
+          <a href="mailto:support@brandforgepromo.com" className="font-bold underline">support@brandforgepromo.com</a>
+        </p>
       </div>
     </div>
   );
