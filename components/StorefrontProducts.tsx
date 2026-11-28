@@ -299,20 +299,6 @@ function GenericBuyBox({ product }: { product: ManagedProduct }) {
   );
 }
 
-export function DeliveryFromLine() {
-  const today = useToday();
-  const [option] = useState(() => defaultDeliveryOption());
-  if (!today) return null;
-  return (
-    <span>
-      Delivery from <strong>{formatShortDate(deliveryDateFor(option, today))}</strong> with{" "}
-      {option.label} ({option.days} days)
-      {option.extraCharge === 0 ? " — free" : ` — +${money(option.extraCharge)}`} · faster
-      options at checkout.
-    </span>
-  );
-}
-
 export function ProductDetail({ slug }: { slug: string }) {
   const products = useManagedProducts();
   const product = products.find((p) => p.slug === slug);
@@ -337,12 +323,23 @@ export function ProductDetail({ slug }: { slug: string }) {
   const backHref = isLanyard ? "/lanyards" : `/shop/${productCategorySlug(product)}`;
   const backLabel = isLanyard ? "Lanyards" : product.category;
   const maxTierQty = Math.max(...product.tiers.map((t) => t.qty));
-  const specs = product.specifications?.length
+  // v6: availability lives here in Details & specs, not as a badge at
+  // the top of the page (the top banner was removed — see below).
+  const baseSpecs = product.specifications?.length
     ? product.specifications
     : [
         { key: "Material", value: product.material },
         { key: "Print method", value: product.printMethod },
         { key: "Minimum quantity", value: String(product.minQty) },
+      ];
+  const specs = baseSpecs.some((s) => s.key.toLowerCase() === "availability")
+    ? baseSpecs
+    : [
+        ...baseSpecs,
+        {
+          key: "Availability",
+          value: product.status === "Active" ? "In stock — made to order" : "Currently unavailable",
+        },
       ];
 
   return (
@@ -351,7 +348,15 @@ export function ProductDetail({ slug }: { slug: string }) {
         <Link href="/" className="hover:text-forge">Home</Link> ·{" "}
         <Link href={backHref} className="hover:text-forge">{backLabel}</Link> · {product.name}
       </p>
-      <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
+      {/* v6: the product page top starts clean — title, price, reviews.
+          The green "Free proof before production · Delivery by your event
+          date" banner, the "Delivery from …" line and the "In stock — made
+          to order" badge that used to sit here were removed at the owner's
+          request. That information is not lost: the free-proof promise is
+          in the blue box under the description and under the Add to Cart
+          CTA, delivery speeds are picked in Configurator Step 6 and shown
+          in cart/checkout, and availability is a line in Details & specs. */}
+      <div className="mt-4">
         <div>
           <h1 className="text-3xl font-black text-navy sm:text-4xl">{product.name}</h1>
           <p className="mt-2 text-slate-600">
@@ -369,20 +374,7 @@ export function ProductDetail({ slug }: { slug: string }) {
           {product.badge && (
             <p className="mt-2 inline-block rounded bg-amber-100 px-3 py-1 text-sm font-bold text-amber-800">{product.badge}</p>
           )}
-          <p className="mt-3 rounded-lg bg-green-50 p-3 text-sm text-green-900">
-            <strong>Free proof before production · Delivery by your event date.</strong>{" "}
-            Pick your in-hands date in the configurator — production is 1–4
-            business days after you approve your proof, plus shipping.
-          </p>
-          <p className="mt-2 text-sm text-slate-600">
-            <DeliveryFromLine />
-          </p>
         </div>
-        {product.status === "Active" ? (
-          <span className="rounded-full bg-green-100 px-3 py-1 text-sm font-bold text-green-700">In stock — made to order</span>
-        ) : (
-          <span className="rounded-full bg-red-100 px-3 py-1 text-sm font-bold text-red-700">Currently unavailable</span>
-        )}
       </div>
 
       {/* Product image + intro */}

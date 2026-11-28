@@ -2,15 +2,17 @@ import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { seedManagedProducts, unitPriceForManaged } from "@/lib/admin";
 import { isPlausibleDeliveryOption } from "@/lib/delivery";
+import { seedConfigOptions } from "@/lib/options";
 import { shippingFor } from "@/lib/data";
 
 // Stripe Checkout (v5). Runs ONLY on the server (Netlify function):
 // the secret key comes from process.env.STRIPE_SECRET_KEY and is never
 // exposed to the browser. Prices are re-derived server-side from the
 // product catalogue — client-sent unit prices are checked against the
-// tier price (+ the largest possible width/attachment add-on, $0.35)
-// and rejected if they do not match, so a tampered request cannot
-// undercharge the store.
+// tier price (+ the largest possible width/attachment add-on, computed
+// from the seeded options store in v6 so an admin-added pricier option
+// is not rejected) and rejected if they do not match, so a tampered
+// request cannot undercharge the store.
 type CheckoutItem = {
   productSlug: string;
   qty: number;
@@ -55,6 +57,15 @@ export async function POST(req: Request) {
   }
 
   const products = seedManagedProducts();
+  // v6: the server cannot read the browser's admin options store, so the
+  // cap uses the seeded options — an admin-added option with a bigger
+  // add-on is honoured up to its seeded maximum; anything above the
+  // seeded cap still fails the check (admin changes reach the server
+  // with Medusa). Note: with the seeded values the cap is $0.35.
+  const seededOptions = seedConfigOptions();
+  const maxAddOn =
+    Math.max(0, ...seededOptions.filter((o) => o.group === "widths").map((o) => o.add)) +
+    Math.max(0, ...seededOptions.filter((o) => o.group === "attachments").map((o) => o.add));
   const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [];
   let productsSubtotal = 0;
 
@@ -68,10 +79,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: `Invalid quantity for ${product.name}.` }, { status: 400 });
     }
     // Server-side price: tier price for this qty; client price must be
-    // within the width/attachment add-on range ($0.00–$0.35) above it.
+    // within the width/attachment add-on range ($0.00–$maxAddOn) above it.
     const baseUnit = unitPriceForManaged(product, qty);
     const clientUnit = Number(item.unitPrice);
-    if (!Number.isFinite(clientUnit) || clientUnit < baseUnit - 0.001 || clientUnit > baseUnit + 0.351) {
+    if (!Number.isFinite(clientUnit) || clientUnit < baseUnit - 0.001 || clientUnit > baseUnit + maxAddOn + 0.001) {
       return NextResponse.json(
         { error: `Price check failed for ${product.name} — please reload the product page and try again.` },
         { status: 400 },

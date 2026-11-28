@@ -3,18 +3,15 @@
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  ATTACHMENTS,
-  BAND_COLOURS,
   FLAT_SHIPPING,
   FREE_SHIPPING_THRESHOLD,
-  IMPRINT_COLOURS,
-  LENGTHS,
-  WIDTHS,
   formatShortDate,
   money,
   orderByDate,
   toDateInputValue,
 } from "@/lib/data";
+import { activeOptionsForGroup } from "@/lib/options";
+import { useConfigOptions } from "@/lib/useOptions";
 import { useToday } from "@/lib/useToday";
 import { useCart } from "@/lib/cart";
 import { unitPriceForManaged, type ManagedProduct } from "@/lib/admin";
@@ -43,25 +40,45 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
   const { addItem } = useCart();
   const today = useToday();
   const effective = product;
-  const availableLengths = product.lengths?.length ? product.lengths : LENGTHS;
+  // v6: configurator options come from the admin store (lib/options.ts),
+  // seeded from the launch values. Only Active options, in sort order,
+  // and only the ones this product has selected (empty selection = all).
+  const allOptions = useConfigOptions();
+  const lengthsAll = activeOptionsForGroup(allOptions, "lengths").map((o) => o.label);
+  const availableLengths = product.lengths?.length
+    ? lengthsAll.filter((l) => product.lengths.includes(l))
+    : lengthsAll;
+  const lengthOptions = availableLengths.length ? availableLengths : lengthsAll;
+  const widthsAll = activeOptionsForGroup(allOptions, "widths");
   const availableWidths = product.widths?.length
-    ? WIDTHS.filter((w) => product.widths.includes(w.label))
-    : WIDTHS;
-  const widthOptions = availableWidths.length ? availableWidths : WIDTHS;
+    ? widthsAll.filter((w) => product.widths.includes(w.label))
+    : widthsAll;
+  const widthOptions = availableWidths.length ? availableWidths : widthsAll;
+  const attachmentsAll = activeOptionsForGroup(allOptions, "attachments");
   const availableAttachments = product.attachments?.length
-    ? ATTACHMENTS.filter((a) => product.attachments.includes(a.label))
-    : ATTACHMENTS;
-  const attachmentOptions = availableAttachments.length ? availableAttachments : ATTACHMENTS;
+    ? attachmentsAll.filter((a) => product.attachments.includes(a.label))
+    : attachmentsAll;
+  const attachmentOptions = availableAttachments.length ? availableAttachments : attachmentsAll;
+  const coloursAll = activeOptionsForGroup(allOptions, "bandColours");
   const availableColours = product.colours?.length
-    ? BAND_COLOURS.filter((c) => product.colours.includes(c.name))
-    : BAND_COLOURS;
-  const colourOptions = availableColours.length ? availableColours : BAND_COLOURS;
+    ? coloursAll.filter((c) => product.colours.includes(c.label))
+    : coloursAll;
+  const colourOptions = availableColours.length ? availableColours : coloursAll;
+  const imprintOptions = activeOptionsForGroup(allOptions, "imprintColours").map((o) => o.label);
+  const imprintColourOptions = imprintOptions.length ? imprintOptions : ["White"];
 
-  const [length, setLength] = useState(availableLengths.includes("36 in") ? "36 in" : availableLengths[0]);
+  const [length, setLength] = useState(lengthOptions.includes("36 in") ? "36 in" : lengthOptions[0]);
   const [width, setWidth] = useState(widthOptions[1] ?? widthOptions[0]);
   const [attachment, setAttachment] = useState(attachmentOptions[0]);
   const [bandColour, setBandColour] = useState(colourOptions[0]);
   const [imprintColour, setImprintColour] = useState("White");
+  // If the admin deletes/disables the currently selected option, fall back
+  // to the first available one instead of showing a stale choice.
+  const safeLength = lengthOptions.includes(length) ? length : lengthOptions[0];
+  const safeWidth = widthOptions.find((w) => w.label === width.label) ?? widthOptions[0];
+  const safeAttachment = attachmentOptions.find((a) => a.label === attachment.label) ?? attachmentOptions[0];
+  const safeBandColour = colourOptions.find((c) => c.label === bandColour.label) ?? colourOptions[0];
+  const safeImprintColour = imprintColourOptions.includes(imprintColour) ? imprintColour : imprintColourOptions[0];
   const [printLocation, setPrintLocation] = useState("Front & back");
   const [qty, setQty] = useState(product.minQty);
   const [customText, setCustomText] = useState("");
@@ -77,7 +94,7 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
 
   const effectiveQty = Math.max(qty, effective.minQty);
   const baseUnit = unitPriceForManaged(effective, effectiveQty);
-  const unitPrice = baseUnit + width.add + attachment.add;
+  const unitPrice = baseUnit + safeWidth.add + safeAttachment.add;
   const productsTotal = unitPrice * effectiveQty;
   const shipping = productsTotal >= FREE_SHIPPING_THRESHOLD ? 0 : FLAT_SHIPPING;
   // v5: the chosen delivery speed's extra charge (once per order at
@@ -89,7 +106,7 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
 
   const tiers = [...effective.tiers].sort((a, b) => a.qty - b.qty);
   const nextTier = tiers.find((t) => t.qty > qty);
-  const nextTierUnit = nextTier ? nextTier.price + width.add + attachment.add : null;
+  const nextTierUnit = nextTier ? nextTier.price + safeWidth.add + safeAttachment.add : null;
   const nextTierTotal = nextTier && nextTierUnit !== null ? nextTierUnit * nextTier.qty : null;
 
   const event = useMemo(
@@ -99,27 +116,24 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
   const orderBy = event ? orderByDate(event) : null;
   const eventTooSoon = orderBy && today ? orderBy < new Date(today.toDateString()) : false;
 
-  const designSummary = useMemo(
-    () =>
-      `${product.name} (SKU ${product.sku}) — ${length} · ${width.label} · ${attachment.label} · ` +
-      `Band: ${bandColour.name} · Imprint: ${imprintColour} · Print: ${printLocation}` +
-      `${customText ? ` · Text: "${customText}"` : ""}` +
-      `${logoName ? ` · Logo: ${logoName}` : " · Logo: to be uploaded"}` +
-      ` · Qty ${effectiveQty} × ${money(unitPrice)} = ${money(productsTotal)}` +
-      ` · Delivery: ${deliveryOption.label} (${deliveryOption.days} days${deliveryArrives ? `, arrives ${formatShortDate(deliveryArrives)}` : ""}${deliveryExtra > 0 ? `, +${money(deliveryExtra)}` : ", free"})` +
-      ` · All-in total ${money(allInTotal)} (incl. delivery ${deliveryExtra === 0 ? "free" : money(deliveryExtra)} + shipping ${shipping === 0 ? "free" : money(shipping)})` +
-      `${event ? ` · Need by ${formatShortDate(event)}` : ""}`,
-    [product, length, width, attachment, bandColour, imprintColour, printLocation, customText, logoName, effectiveQty, unitPrice, productsTotal, deliveryOption, deliveryArrives, deliveryExtra, allInTotal, shipping, event],
-  );
+  // Plain values, not useMemo: the React Compiler rejects the derived
+  // safe* option values as memo deps, and these strings are cheap to
+  // rebuild each render (the compiler memoizes the component itself).
+  const designSummary =
+    `${product.name} (SKU ${product.sku}) — ${safeLength} · ${safeWidth.label} · ${safeAttachment.label} · ` +
+    `Band: ${safeBandColour.label} · Imprint: ${safeImprintColour} · Print: ${printLocation}` +
+    `${customText ? ` · Text: "${customText}"` : ""}` +
+    `${logoName ? ` · Logo: ${logoName}` : " · Logo: to be uploaded"}` +
+    ` · Qty ${effectiveQty} × ${money(unitPrice)} = ${money(productsTotal)}` +
+    ` · Delivery: ${deliveryOption.label} (${deliveryOption.days} days${deliveryArrives ? `, arrives ${formatShortDate(deliveryArrives)}` : ""}${deliveryExtra > 0 ? `, +${money(deliveryExtra)}` : ", free"})` +
+    ` · All-in total ${money(allInTotal)} (incl. delivery ${deliveryExtra === 0 ? "free" : money(deliveryExtra)} + shipping ${shipping === 0 ? "free" : money(shipping)})` +
+    `${event ? ` · Need by ${formatShortDate(event)}` : ""}`;
 
-  const configSummary = useMemo(
-    () =>
-      `${length} · ${width.label} · ${attachment.label} · Band: ${bandColour.name} · Imprint: ${imprintColour} · ${printLocation}` +
-      `${customText ? ` · Text: "${customText}"` : ""}` +
-      ` · Delivery: ${deliveryOption.label} (${deliveryOption.days} days${deliveryArrives ? `, arrives ${formatShortDate(deliveryArrives)}` : ""})` +
-      `${event ? ` · Need by ${formatShortDate(event)}` : ""}`,
-    [length, width, attachment, bandColour, imprintColour, printLocation, customText, deliveryOption, deliveryArrives, event],
-  );
+  const configSummary =
+    `${safeLength} · ${safeWidth.label} · ${safeAttachment.label} · Band: ${safeBandColour.label} · Imprint: ${safeImprintColour} · ${printLocation}` +
+    `${customText ? ` · Text: "${customText}"` : ""}` +
+    ` · Delivery: ${deliveryOption.label} (${deliveryOption.days} days${deliveryArrives ? `, arrives ${formatShortDate(deliveryArrives)}` : ""})` +
+    `${event ? ` · Need by ${formatShortDate(event)}` : ""}`;
 
   const quoteHref = `/get-a-quote?product=${encodeURIComponent(product.name)}&qty=${effectiveQty}&eventDate=${eventDate}&details=${encodeURIComponent(designSummary)}`;
   const emailHref = `mailto:?subject=${encodeURIComponent(`My BrandForge design — ${product.name}`)}&body=${encodeURIComponent(
@@ -271,7 +285,7 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
         {/* Step 5 preview — sticky on desktop */}
         <div className="lg:sticky lg:top-24 lg:self-start">
           <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-            <LanyardArt colour={bandColour.hex} label={`${product.name} preview`} className="h-72 w-full" />
+            <LanyardArt colour={safeBandColour.hex} label={`${product.name} preview`} className="h-72 w-full" />
             <div className="border-t border-slate-200 p-4">
               <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
                 Step 5 — Your live preview
@@ -280,7 +294,7 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
                 {customText || "Your logo / text here"}
               </p>
               <p className="text-sm text-slate-600">
-                Band: {bandColour.name} · Imprint: {imprintColour} · {length} · {width.label} · {printLocation}
+                Band: {safeBandColour.label} · Imprint: {safeImprintColour} · {safeLength} · {safeWidth.label} · {printLocation}
               </p>
               {logoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -347,9 +361,9 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
             <p className="font-bold text-navy">Step 1 — Colour &amp; size</p>
             <p className="mt-1 text-sm text-slate-600">Length</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              {availableLengths.map((l) => (
+              {lengthOptions.map((l) => (
                 <button key={l} type="button" onClick={() => setLength(l)}
-                  className={`rounded-lg border px-3 py-2 text-sm font-semibold ${length === l ? "border-navy bg-navy text-white" : "border-slate-300 bg-white hover:border-navy"}`}>
+                  className={`rounded-lg border px-3 py-2 text-sm font-semibold ${safeLength === l ? "border-navy bg-navy text-white" : "border-slate-300 bg-white hover:border-navy"}`}>
                   {l}
                 </button>
               ))}
@@ -358,7 +372,7 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
             <div className="mt-2 flex flex-wrap gap-2">
               {widthOptions.map((w) => (
                 <button key={w.label} type="button" onClick={() => setWidth(w)}
-                  className={`rounded-lg border px-3 py-2 text-sm font-semibold ${width.label === w.label ? "border-navy bg-navy text-white" : "border-slate-300 bg-white hover:border-navy"}`}>
+                  className={`rounded-lg border px-3 py-2 text-sm font-semibold ${safeWidth.label === w.label ? "border-navy bg-navy text-white" : "border-slate-300 bg-white hover:border-navy"}`}>
                   {w.label}{w.add > 0 ? ` (+${money(w.add)})` : ""}
                 </button>
               ))}
@@ -367,7 +381,7 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
             <div className="mt-2 flex flex-wrap gap-2">
               {attachmentOptions.map((a) => (
                 <button key={a.label} type="button" onClick={() => setAttachment(a)}
-                  className={`rounded-lg border px-3 py-2 text-sm font-semibold ${attachment.label === a.label ? "border-navy bg-navy text-white" : "border-slate-300 bg-white hover:border-navy"}`}>
+                  className={`rounded-lg border px-3 py-2 text-sm font-semibold ${safeAttachment.label === a.label ? "border-navy bg-navy text-white" : "border-slate-300 bg-white hover:border-navy"}`}>
                   {a.label}{a.add > 0 ? ` (+${money(a.add)})` : ""}
                 </button>
               ))}
@@ -375,13 +389,13 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
             <p className="mt-3 text-sm text-slate-600">Band colour</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {colourOptions.map((c) => (
-                <button key={c.name} type="button" onClick={() => setBandColour(c)} title={c.name}
-                  aria-label={`Band colour ${c.name}`}
-                  className={`h-9 w-9 rounded-full border-2 ${bandColour.name === c.name ? "border-navy ring-2 ring-forge" : "border-slate-300"}`}
+                <button key={c.label} type="button" onClick={() => setBandColour(c)} title={c.label}
+                  aria-label={`Band colour ${c.label}`}
+                  className={`h-9 w-9 rounded-full border-2 ${safeBandColour.label === c.label ? "border-navy ring-2 ring-forge" : "border-slate-300"}`}
                   style={{ backgroundColor: c.hex }} />
               ))}
             </div>
-            <p className="mt-1 text-sm text-slate-600">Selected: {bandColour.name}</p>
+            <p className="mt-1 text-sm text-slate-600">Selected: {safeBandColour.label}</p>
           </div>
 
           <div>
@@ -461,7 +475,7 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
             <p className="font-bold text-navy">Step 4 — Decoration &amp; print location</p>
             <p className="mt-2 text-sm text-slate-600">Imprint colour</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              {IMPRINT_COLOURS.map((c) => (
+              {imprintColourOptions.map((c) => (
                 <button key={c} type="button" onClick={() => setImprintColour(c)}
                   className={`rounded-lg border px-3 py-2 text-sm font-semibold ${imprintColour === c ? "border-navy bg-navy text-white" : "border-slate-300 bg-white hover:border-navy"}`}>
                   {c}

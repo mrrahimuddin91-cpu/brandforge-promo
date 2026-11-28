@@ -70,6 +70,12 @@ export default function AdminProducts() {
             pricing tiers, specs and SEO. Products are saved in this browser
             in v3 — Medusa will move them to the server. The storefront reads
             this list, so changes show up on the site in the same browser.
+            The lengths, widths, attachments and colours buyers pick are
+            managed in{" "}
+            <Link href="/admin/options" className="font-bold text-forge underline">
+              Admin → Options
+            </Link>
+            .
           </p>
         </div>
         <Link href="/admin/products/new" className="rounded-lg bg-forge px-5 py-3 font-bold text-white hover:bg-orange-600">

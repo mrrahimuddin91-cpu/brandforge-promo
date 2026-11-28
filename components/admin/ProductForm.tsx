@@ -1,12 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import {
-  ATTACHMENTS,
-  BAND_COLOURS,
-  LENGTHS,
-  WIDTHS,
-} from "@/lib/data";
+import { activeOptionsForGroup } from "@/lib/options";
+import { useConfigOptions } from "@/lib/useOptions";
 import {
   PRODUCT_CATEGORIES,
   slugify,
@@ -24,11 +20,14 @@ function ToggleList({
   options,
   selected,
   onChange,
+  minOne,
 }: {
   label: string;
   options: string[];
   selected: string[];
   onChange: (next: string[]) => void;
+  /** When true, the last selected option cannot be removed. */
+  minOne?: boolean;
 }) {
   return (
     <div>
@@ -36,18 +35,27 @@ function ToggleList({
       <div className="mt-2 flex flex-wrap gap-2">
         {options.map((o) => {
           const on = selected.includes(o);
+          const isLast = minOne && on && selected.length === 1;
           return (
             <button
               key={o}
               type="button"
+              disabled={isLast}
+              title={isLast ? "A product needs at least one option in this group" : undefined}
               onClick={() => onChange(on ? selected.filter((x) => x !== o) : [...selected, o])}
-              className={`rounded-lg border px-3 py-1.5 text-sm font-semibold ${on ? "border-navy bg-navy text-white" : "border-slate-300 bg-white hover:border-navy"}`}
+              className={`rounded-lg border px-3 py-1.5 text-sm font-semibold ${on ? "border-navy bg-navy text-white" : "border-slate-300 bg-white hover:border-navy"} ${isLast ? "cursor-not-allowed opacity-60" : ""}`}
             >
               {o}
             </button>
           );
         })}
       </div>
+      {options.length === 0 && (
+        <p className="mt-1 text-sm text-amber-700">
+          No options in this group yet — add some in{" "}
+          <a href="/admin/options" className="font-bold underline">Admin → Options</a>.
+        </p>
+      )}
     </div>
   );
 }
@@ -68,6 +76,10 @@ export default function ProductForm({
   const [imageWarning, setImageWarning] = useState("");
   const [slugTouched, setSlugTouched] = useState(!!initial.slug);
   const fileRef = useRef<HTMLInputElement>(null);
+  // v6: the option lists come from the admin options store, not hardcoded.
+  const allOptions = useConfigOptions();
+  const optionLabels = (group: "lengths" | "widths" | "attachments" | "bandColours") =>
+    activeOptionsForGroup(allOptions, group).map((o) => o.label);
 
   function set<K extends keyof ManagedProduct>(key: K, value: ManagedProduct[K]) {
     setP((prev) => ({ ...prev, [key]: value }));
@@ -100,6 +112,16 @@ export default function ProductForm({
 
   function save() {
     const errs = validateManagedProduct(p, all);
+    // v6: a product needs at least one option in each configurator group.
+    const optionErrs: string[] = [];
+    if (p.lengths.length < 1) optionErrs.push("Pick at least one length for this product.");
+    if (p.widths.length < 1) optionErrs.push("Pick at least one width for this product.");
+    if (p.attachments.length < 1) optionErrs.push("Pick at least one attachment for this product.");
+    if (p.colours.length < 1) optionErrs.push("Pick at least one band colour for this product.");
+    if (optionErrs.length) {
+      setErrors([...errs, ...optionErrs]);
+      return;
+    }
     // Auto-fill SEO from name/description when left blank.
     const filled: ManagedProduct = {
       ...p,
@@ -259,11 +281,21 @@ export default function ProductForm({
             <input value={p.printMethod} onChange={(e) => set("printMethod", e.target.value)} placeholder="e.g. Screen printing" className={inputCls} />
           </label>
         </div>
+        <p className="mt-1 text-sm text-slate-600">
+          Configurator options for this product — tick the options this
+          product offers (at least one in each group). A product with no
+          selection saved yet offers every active option. Manage the master
+          lists (add / edit / delete, price add-ons) in{" "}
+          <a href="/admin/options" className="font-bold text-forge underline">
+            Admin → Options
+          </a>
+          .
+        </p>
         <div className="mt-4 space-y-4">
-          <ToggleList label="Lengths" options={[...LENGTHS]} selected={p.lengths} onChange={(v) => set("lengths", v)} />
-          <ToggleList label="Widths" options={WIDTHS.map((w) => w.label)} selected={p.widths} onChange={(v) => set("widths", v)} />
-          <ToggleList label="Attachments" options={ATTACHMENTS.map((a) => a.label)} selected={p.attachments} onChange={(v) => set("attachments", v)} />
-          <ToggleList label="Band colours" options={BAND_COLOURS.map((c) => c.name)} selected={p.colours} onChange={(v) => set("colours", v)} />
+          <ToggleList label="Lengths" options={optionLabels("lengths")} selected={p.lengths} onChange={(v) => set("lengths", v)} minOne />
+          <ToggleList label="Widths" options={optionLabels("widths")} selected={p.widths} onChange={(v) => set("widths", v)} minOne />
+          <ToggleList label="Attachments" options={optionLabels("attachments")} selected={p.attachments} onChange={(v) => set("attachments", v)} minOne />
+          <ToggleList label="Band colours" options={optionLabels("bandColours")} selected={p.colours} onChange={(v) => set("colours", v)} minOne />
         </div>
         <p className={`${labelCls} mt-4`}>Specifications (key / value)</p>
         <div className="mt-2 space-y-2">
