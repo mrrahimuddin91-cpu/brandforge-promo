@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ADMIN_AUTH_KEY, ADMIN_PASSWORD } from "@/lib/admin";
@@ -14,7 +14,7 @@ const NAV = [
   { href: "/admin/settings", label: "Settings" },
 ];
 
-export default function AdminShell({ children }: { children: ReactNode }) {
+function AdminShellInner({ children }: { children: ReactNode }) {
   // Lazy initialiser reads sessionStorage once; no effect needed.
   const [authed, setAuthed] = useState(
     () => typeof window !== "undefined" && sessionStorage.getItem(ADMIN_AUTH_KEY) === "1",
@@ -118,5 +118,13 @@ export default function AdminShell({ children }: { children: ReactNode }) {
         <div className="mt-4">{children}</div>
       </div>
     </div>
+  );
+}
+
+export default function AdminShell({ children }: { children: ReactNode }) {
+  return (
+    <Suspense fallback={<div className="mx-auto max-w-7xl px-4 py-16 text-slate-500">Loading admin…</div>}>
+      <AdminShellInner>{children}</AdminShellInner>
+    </Suspense>
   );
 }

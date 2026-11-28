@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { LANYARDS } from "@/lib/data";
-import ProductCard from "@/components/ProductCard";
+import { LanyardGrid } from "@/components/StorefrontProducts";
 
 export const metadata = {
   title: "Custom Lanyards — BrandForge Promo",
@@ -26,11 +25,7 @@ export default function LanyardsPage() {
         <div><strong className="text-navy">Production</strong><br />1–4 business days after proof approval</div>
       </div>
 
-      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {LANYARDS.map((p) => (
-          <ProductCard key={p.slug} product={p} />
-        ))}
-      </div>
+      <LanyardGrid />
 
       <section className="mt-12 max-w-4xl">
         <h2 className="text-2xl font-black text-navy">Which lanyard is right for you?</h2>

@@ -1,107 +1,189 @@
 "use client";
 
-import { useState } from "react";
-import { LANYARDS, money } from "@/lib/data";
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { money } from "@/lib/data";
 import {
-  loadProductOverrides,
-  saveProductOverrides,
-  type ProductOverride,
+  PRODUCT_CATEGORIES,
+  deleteManagedProduct,
+  duplicateManagedProduct,
+  loadManagedProducts,
+  productUrl,
+  resetManagedProducts,
+  type ManagedProduct,
 } from "@/lib/admin";
+import LanyardArt from "@/components/LanyardArt";
 
 export default function AdminProducts() {
-  const [overrides, setOverrides] = useState<Record<string, ProductOverride>>(() => loadProductOverrides());
-  const [saved, setSaved] = useState(false);
+  const [products, setProducts] = useState<ManagedProduct[]>(() => loadManagedProducts());
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("All");
+  const [status, setStatus] = useState("All");
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [notice, setNotice] = useState("");
 
-  function setOv(slug: string, patch: ProductOverride) {
-    setOverrides((prev) => ({ ...prev, [slug]: { ...prev[slug], ...patch } }));
-    setSaved(false);
+  const filtered = useMemo(
+    () =>
+      [...products]
+        .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
+        .filter((p) => (category === "All" ? true : p.category === category))
+        .filter((p) => (status === "All" ? true : p.status === status))
+        .filter((p) => {
+          const q = search.trim().toLowerCase();
+          if (!q) return true;
+          return [p.name, p.sku, p.slug, p.category].some((v) => v.toLowerCase().includes(q));
+        }),
+    [products, search, category, status],
+  );
+
+  function doDelete(id: string) {
+    setProducts(deleteManagedProduct(id));
+    window.dispatchEvent(new Event("brandforge-products-changed"));
+    setConfirmDelete(null);
+    setNotice("Product deleted.");
   }
 
-  function save() {
-    saveProductOverrides(overrides);
-    setSaved(true);
+  function doDuplicate(id: string) {
+    const copy = duplicateManagedProduct(id);
+    if (copy) {
+      setProducts(loadManagedProducts());
+      window.dispatchEvent(new Event("brandforge-products-changed"));
+      setNotice(`Duplicated as “${copy.name}” (Draft). Edit it to finish.`);
+    }
   }
 
-  function resetAll() {
-    saveProductOverrides({});
-    setOverrides({});
-    setSaved(true);
+  function doReset() {
+    setProducts(resetManagedProducts());
+    window.dispatchEvent(new Event("brandforge-products-changed"));
+    setConfirmReset(false);
+    setNotice("Reset to the 8 default lanyards.");
   }
 
   return (
     <div>
-      <h1 className="text-2xl font-black text-navy">Products</h1>
-      <p className="mt-1 text-slate-600">
-        Edit the 8 live lanyards. Edits apply to the storefront in this browser
-        in v1 — the code file <code>lib/data.ts</code> is the source of truth
-        until Medusa. Reload a product page after saving to see the change.
-      </p>
-
-      <div className="mt-6 space-y-4">
-        {LANYARDS.map((p) => {
-          const ov = overrides[p.slug] ?? {};
-          const fromPrice = ov.fromPrice ?? p.fromPrice;
-          const minQty = ov.minQty ?? p.minQty;
-          const active = ov.active ?? true;
-          return (
-            <div key={p.slug} className="rounded-xl border border-slate-200 bg-white p-4">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="font-black text-navy">{p.name}</p>
-                  <p className="text-sm text-slate-500">SKU {p.sku} · {p.material}</p>
-                </div>
-                <span className={`rounded-full px-3 py-1 text-xs font-bold ${active ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}>
-                  {active ? "Active" : "Inactive"}
-                </span>
-              </div>
-              <div className="mt-4 grid gap-4 sm:grid-cols-3">
-                <label className="text-sm font-bold text-navy">
-                  From price ($ each)
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={fromPrice}
-                    onChange={(e) => setOv(p.slug, { fromPrice: Number(e.target.value) || 0 })}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal"
-                  />
-                  <span className="text-xs font-normal text-slate-500">Code value: {money(p.fromPrice)}</span>
-                </label>
-                <label className="text-sm font-bold text-navy">
-                  Minimum quantity
-                  <input
-                    type="number"
-                    step="1"
-                    min="1"
-                    value={minQty}
-                    onChange={(e) => setOv(p.slug, { minQty: Math.max(1, Number(e.target.value) || 1) })}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal"
-                  />
-                  <span className="text-xs font-normal text-slate-500">Code value: {p.minQty}</span>
-                </label>
-                <label className="flex items-end gap-2 pb-1 text-sm font-bold text-navy">
-                  <input
-                    type="checkbox"
-                    checked={active}
-                    onChange={(e) => setOv(p.slug, { active: e.target.checked })}
-                    className="h-5 w-5"
-                  />
-                  Active on storefront
-                </label>
-              </div>
-            </div>
-          );
-        })}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-black text-navy">Products</h1>
+          <p className="mt-1 max-w-2xl text-slate-600">
+            Add, edit, duplicate or delete products — every field, including
+            pricing tiers, specs and SEO. Products are saved in this browser
+            in v3 — Medusa will move them to the server. The storefront reads
+            this list, so changes show up on the site in the same browser.
+          </p>
+        </div>
+        <Link href="/admin/products/new" className="rounded-lg bg-forge px-5 py-3 font-bold text-white hover:bg-orange-600">
+          + Add New Product
+        </Link>
       </div>
 
-      <div className="mt-6 flex flex-wrap items-center gap-3">
-        <button type="button" onClick={save} className="rounded-lg bg-forge px-6 py-3 font-bold text-white hover:bg-orange-600">
-          Save product edits
-        </button>
-        <button type="button" onClick={resetAll} className="rounded-lg border border-slate-300 px-6 py-3 font-bold text-navy hover:border-navy">
-          Reset all to code values
-        </button>
-        {saved && <span className="text-sm font-bold text-green-700">Saved — edits apply in this browser.</span>}
+      {notice && <p className="mt-4 rounded-lg bg-green-50 px-4 py-2 text-sm font-bold text-green-700">{notice}</p>}
+
+      <div className="mt-6 flex flex-wrap gap-3">
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search name, SKU or slug…"
+          className="min-w-52 flex-1 rounded-lg border border-slate-300 px-3 py-2"
+        />
+        <select value={category} onChange={(e) => setCategory(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2">
+          <option value="All">All categories</option>
+          {PRODUCT_CATEGORIES.map((c) => (
+            <option key={c} value={c}>{c}</option>
+          ))}
+        </select>
+        <select value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2">
+          <option value="All">All statuses</option>
+          <option value="Active">Active</option>
+          <option value="Draft">Draft</option>
+          <option value="Inactive">Inactive</option>
+        </select>
+      </div>
+
+      <p className="mt-3 text-sm text-slate-500">
+        {filtered.length} of {products.length} products
+      </p>
+
+      <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200 bg-white">
+        <table className="w-full min-w-[820px] text-left text-sm">
+          <thead>
+            <tr className="bg-slate-50">
+              <th className="px-4 py-3">Product</th>
+              <th className="px-4 py-3">Category</th>
+              <th className="px-4 py-3">Price</th>
+              <th className="px-4 py-3">Min</th>
+              <th className="px-4 py-3">Status</th>
+              <th className="px-4 py-3">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((p) => (
+              <tr key={p.id} className="border-t border-slate-200 align-top">
+                <td className="px-4 py-3">
+                  <div className="flex items-center gap-3">
+                    {p.imageDataUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={p.imageDataUrl} alt="" className="h-12 w-16 rounded border border-slate-200 object-cover" />
+                    ) : (
+                      <LanyardArt colour={p.colour} label={p.name} className="h-12 w-16 rounded border border-slate-200" />
+                    )}
+                    <div>
+                      <p className="font-bold text-navy">
+                        <Link href={productUrl(p)} className="hover:text-forge">{p.name}</Link>
+                        {p.featured && <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">Featured</span>}
+                        {p.badge && <span className="ml-1 text-xs font-bold text-slate-500">· {p.badge}</span>}
+                      </p>
+                      <p className="text-xs text-slate-500">SKU {p.sku} · /{p.slug} · #{p.sortOrder}</p>
+                    </div>
+                  </div>
+                </td>
+                <td className="px-4 py-3">{p.category}</td>
+                <td className="px-4 py-3 font-bold">{money(p.fromPrice)}</td>
+                <td className="px-4 py-3">{p.minQty}</td>
+                <td className="px-4 py-3">
+                  <span className={`rounded-full px-2 py-1 text-xs font-bold ${p.status === "Active" ? "bg-green-100 text-green-700" : p.status === "Draft" ? "bg-amber-100 text-amber-800" : "bg-red-100 text-red-700"}`}>
+                    {p.status}
+                  </span>
+                </td>
+                <td className="px-4 py-3">
+                  <div className="flex flex-wrap gap-2">
+                    <Link href={`/admin/products/${p.id}`} className="font-bold text-forge underline">Edit</Link>
+                    <button type="button" onClick={() => doDuplicate(p.id)} className="font-bold text-navy underline">Duplicate</button>
+                    <button type="button" onClick={() => setConfirmDelete(p.id)} className="font-bold text-red-600 underline">Delete</button>
+                  </div>
+                  {confirmDelete === p.id && (
+                    <div className="mt-2 rounded-lg bg-red-50 p-2 text-xs">
+                      Delete “{p.name}” for good?
+                      <div className="mt-1 flex gap-2">
+                        <button type="button" onClick={() => doDelete(p.id)} className="rounded bg-red-600 px-2 py-1 font-bold text-white">Yes, delete</button>
+                        <button type="button" onClick={() => setConfirmDelete(null)} className="rounded border border-slate-300 px-2 py-1 font-bold">Cancel</button>
+                      </div>
+                    </div>
+                  )}
+                </td>
+              </tr>
+            ))}
+            {filtered.length === 0 && (
+              <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-500">No products match — try a different search or filter, or add a new product.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="mt-6">
+        {confirmReset ? (
+          <div className="rounded-xl border border-red-300 bg-red-50 p-4 text-sm">
+            <p className="font-bold text-red-700">Reset to the 8 default lanyards? This deletes every product you added or edited in this browser.</p>
+            <div className="mt-2 flex gap-2">
+              <button type="button" onClick={doReset} className="rounded-lg bg-red-600 px-4 py-2 font-bold text-white">Yes, reset</button>
+              <button type="button" onClick={() => setConfirmReset(false)} className="rounded-lg border border-slate-300 px-4 py-2 font-bold">Cancel</button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" onClick={() => setConfirmReset(true)} className="rounded-lg border border-slate-300 px-5 py-2.5 font-bold text-navy">
+            Reset to default products
+          </button>
+        )}
       </div>
     </div>
   );

@@ -1,0 +1,325 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { money, SHOP_CATEGORIES } from "@/lib/data";
+import {
+  loadManagedProducts,
+  unitPriceForManaged,
+  type ManagedProduct,
+} from "@/lib/admin";
+import { useCart } from "@/lib/cart";
+import ProductCard from "./ProductCard";
+import Configurator from "./Configurator";
+import LanyardArt from "./LanyardArt";
+
+/** Managed products from the admin store (this browser). Server render = seed. */
+export function useManagedProducts(): ManagedProduct[] {
+  const [products] = useState<ManagedProduct[]>(() => loadManagedProducts());
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const refresh = () => setTick((t) => t + 1);
+    window.addEventListener("storage", refresh);
+    window.addEventListener("brandforge-products-changed", refresh);
+    return () => {
+      window.removeEventListener("storage", refresh);
+      window.removeEventListener("brandforge-products-changed", refresh);
+    };
+  }, []);
+  return products;
+}
+
+export function activeProducts(products: ManagedProduct[], category?: string) {
+  return products
+    .filter((p) => p.status === "Active" && (!category || p.category === category))
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+}
+
+export function LanyardGrid() {
+  const products = useManagedProducts();
+  const list = activeProducts(products, "Lanyards");
+  return (
+    <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {list.map((p) => (
+        <ProductCard key={p.id} product={p} />
+      ))}
+      {list.length === 0 && (
+        <p className="text-slate-600">No lanyards are live right now.</p>
+      )}
+    </div>
+  );
+}
+
+export function BestsellerGrid() {
+  const products = useManagedProducts();
+  const list = activeProducts(products, "Lanyards").filter((p) => p.featured);
+  const show = list.length ? list : activeProducts(products, "Lanyards").slice(0, 8);
+  return (
+    <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {show.map((p) => (
+        <ProductCard key={p.id} product={p} />
+      ))}
+    </div>
+  );
+}
+
+export function ShopCategoryGrid({ slug }: { slug: string }) {
+  const products = useManagedProducts();
+  const cat = SHOP_CATEGORIES.find((c) => c.slug === slug);
+  if (!cat) return <p className="text-slate-600">Category not found.</p>;
+  const list = activeProducts(products).filter(
+    (p) => productCategorySlug(p) === slug,
+  );
+  if (list.length === 0) {
+    return (
+      <div>
+        <p className="mt-3 text-lg text-slate-600">{cat.description}</p>
+        <p className="mt-2 text-slate-600">
+          Expected pricing: {cat.fromPrice} · {cat.minQty}. The full online
+          configurator for {cat.name.toLowerCase()} is being built next, after lanyards.
+        </p>
+        <div className="mt-8 flex flex-wrap gap-3">
+          <Link href="/lanyards" className="rounded-lg bg-forge px-6 py-3 font-bold text-white hover:bg-orange-600">
+            Shop Lanyards — live now →
+          </Link>
+          <Link href={`/get-a-quote?product=${encodeURIComponent(cat.name)}`} className="rounded-lg border border-navy px-6 py-3 font-bold text-navy hover:bg-slate-50">
+            Get a quote for {cat.name}
+          </Link>
+        </div>
+        <p className="mt-8 text-sm text-slate-500">
+          In a hurry? Email{" "}
+          <a className="font-bold text-forge underline" href="mailto:sales@brandforgepromo.com">
+            sales@brandforgepromo.com
+          </a>{" "}
+          with your quantity and deadline and we will quote {cat.name.toLowerCase()} by email.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div>
+      <p className="mt-3 max-w-3xl text-lg text-slate-600">{cat.description}</p>
+      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {list.map((p) => (
+          <ProductCard key={p.id} product={p} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function productCategorySlug(p: ManagedProduct): string {
+  const map: Record<string, string> = {
+    Lanyards: "lanyards",
+    Wristbands: "wristbands",
+    "Lapel Pins": "pins",
+    Stickers: "stickers",
+    Apparel: "apparel",
+    Drinkware: "drinkware",
+    "Can Coolers": "can-coolers",
+    "Corporate Gifts": "corporate-gifts",
+  };
+  return map[p.category] ?? p.category.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+}
+
+function GenericBuyBox({ product }: { product: ManagedProduct }) {
+  const { addItem } = useCart();
+  const [qty, setQty] = useState(product.minQty);
+  const [added, setAdded] = useState(false);
+  const unit = unitPriceForManaged(product, Math.max(qty, product.minQty));
+  const belowMin = qty < product.minQty;
+  return (
+    <div className="space-y-6">
+      <div>
+        <label htmlFor="qty" className="font-bold text-navy">
+          Quantity <span className="font-normal text-slate-500">(minimum {product.minQty})</span>
+        </label>
+        <div className="mt-2 flex items-center gap-2">
+          <button type="button" aria-label="Decrease quantity" onClick={() => setQty((q) => Math.max(1, q - 1))} className="h-10 w-10 rounded-lg border border-slate-300 text-lg font-bold">−</button>
+          <input id="qty" type="number" min={1} value={qty} onChange={(e) => setQty(Math.max(1, Number(e.target.value) || 1))} className="h-10 w-24 rounded-lg border border-slate-300 px-3 text-center font-bold" />
+          <button type="button" aria-label="Increase quantity" onClick={() => setQty((q) => q + 1)} className="h-10 w-10 rounded-lg border border-slate-300 text-lg font-bold">+</button>
+          <span className="text-sm text-slate-600">× {money(unit)} each</span>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {product.tiers.map((t) => (
+            <button key={t.qty} type="button" onClick={() => setQty(t.qty)} className={`rounded-full border px-3 py-1 text-xs font-bold ${qty === t.qty ? "border-navy bg-navy text-white" : "border-slate-300 hover:border-navy"}`}>
+              {t.qty} · {money(t.price)}/ea
+            </button>
+          ))}
+        </div>
+        {belowMin && <p className="mt-2 text-sm font-semibold text-red-600">Minimum order is {product.minQty}.</p>}
+      </div>
+      <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <div className="flex items-baseline justify-between">
+          <span className="font-bold text-navy">Total</span>
+          <span className="text-2xl font-black text-navy">{money(unit * Math.max(qty, product.minQty))}</span>
+        </div>
+        <p className="text-sm text-slate-600">Free digital proof included · Free shipping over $99</p>
+        <button
+          type="button"
+          disabled={belowMin}
+          onClick={() => {
+            addItem({
+              productSlug: product.slug,
+              productName: product.name,
+              sku: product.sku,
+              colour: product.colour,
+              configSummary: `Qty ${Math.max(qty, product.minQty)} · ${product.category}`,
+              unitPrice: unit,
+              qty: Math.max(qty, product.minQty),
+            });
+            setAdded(true);
+          }}
+          className="mt-3 w-full rounded-lg bg-forge px-4 py-3 font-bold text-white hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          Add to Cart
+        </button>
+        {added && (
+          <p className="mt-3 text-center text-sm font-bold text-green-700">
+            Added to cart. <Link href="/cart" className="underline">View cart →</Link>
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function ProductDetail({ slug }: { slug: string }) {
+  const products = useManagedProducts();
+  const product = products.find((p) => p.slug === slug);
+  if (!product) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-14">
+        <h1 className="text-3xl font-black text-navy">Product not found</h1>
+        <p className="mt-3 text-slate-600">
+          This product may have been deleted or renamed in the admin. Check the
+          live products on the category page.
+        </p>
+        <Link href="/lanyards" className="mt-6 inline-block rounded-lg bg-navy px-6 py-3 font-bold text-white">
+          Browse lanyards →
+        </Link>
+      </div>
+    );
+  }
+  const isLanyard = product.category === "Lanyards";
+  const others = activeProducts(products, product.category)
+    .filter((p) => p.slug !== product.slug)
+    .slice(0, 4);
+  const backHref = isLanyard ? "/lanyards" : `/shop/${productCategorySlug(product)}`;
+  const backLabel = isLanyard ? "Lanyards" : product.category;
+  const specs = product.specifications?.length
+    ? product.specifications
+    : [
+        { key: "Material", value: product.material },
+        { key: "Print method", value: product.printMethod },
+        { key: "Minimum quantity", value: String(product.minQty) },
+      ];
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-10">
+      <p className="text-sm text-slate-500">
+        <Link href="/" className="hover:text-forge">Home</Link> ·{" "}
+        <Link href={backHref} className="hover:text-forge">{backLabel}</Link> · {product.name}
+      </p>
+      <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-black text-navy sm:text-4xl">{product.name}</h1>
+          <p className="mt-2 text-slate-600">
+            SKU {product.sku} · Minimum {product.minQty} · From {money(product.fromPrice)} each
+            {product.compareAtPrice && product.compareAtPrice > product.fromPrice && (
+              <span className="ml-2 text-slate-400 line-through">{money(product.compareAtPrice)}</span>
+            )}
+          </p>
+          {product.badge && (
+            <p className="mt-2 inline-block rounded bg-amber-100 px-3 py-1 text-sm font-bold text-amber-800">{product.badge}</p>
+          )}
+        </div>
+        {product.status === "Active" ? (
+          <span className="rounded-full bg-green-100 px-3 py-1 text-sm font-bold text-green-700">In stock — made to order</span>
+        ) : (
+          <span className="rounded-full bg-red-100 px-3 py-1 text-sm font-bold text-red-700">Currently unavailable</span>
+        )}
+      </div>
+
+      <div className="mt-6 grid gap-8 lg:grid-cols-2">
+        <div>
+          {product.imageDataUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={product.imageDataUrl} alt={product.name} className="h-72 w-full rounded-xl border border-slate-200 object-cover" />
+          ) : (
+            <LanyardArt colour={product.colour} label={product.name} className="h-72 w-full rounded-xl border border-slate-200" />
+          )}
+          <p className="mt-4 max-w-3xl text-lg text-slate-700">{product.description}</p>
+          {product.bestFor.length > 0 && (
+            <p className="mt-2 text-sm text-slate-600">Best for: {product.bestFor.join(" · ")}</p>
+          )}
+          {product.features.length > 0 && (
+            <ul className="mt-4 list-disc space-y-1 pl-5 text-slate-700">
+              {product.features.map((f) => (
+                <li key={f}>{f}</li>
+              ))}
+            </ul>
+          )}
+          <div className="mt-4 rounded-xl bg-sky-50 p-4 text-sm text-sky-900">
+            <strong>Free digital proof.</strong> Every order includes a proof before
+            production. Choose “See Design, Pay Later” at checkout and you pay
+            only after you approve it.
+          </div>
+        </div>
+        <div>
+          {product.status === "Active" ? (
+            isLanyard ? <Configurator product={product} /> : <GenericBuyBox product={product} />
+          ) : (
+            <p className="rounded-xl border border-slate-200 bg-slate-50 p-6 text-slate-600">
+              This product is not available to order right now.
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-12 grid gap-8 lg:grid-cols-2">
+        <div>
+          <h2 className="text-xl font-black text-navy">Specifications</h2>
+          <dl className="mt-4 divide-y divide-slate-200 rounded-xl border border-slate-200">
+            {specs.map((s) => (
+              <div key={s.key} className="flex justify-between gap-4 px-4 py-3">
+                <dt className="font-semibold">{s.key}</dt>
+                <dd className="text-right">{s.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+        <div>
+          <h2 className="text-xl font-black text-navy">Tier pricing (launch pricing)</h2>
+          <table className="mt-4 w-full overflow-hidden rounded-xl border border-slate-200 text-sm">
+            <thead>
+              <tr className="bg-slate-50 text-left">
+                <th className="px-4 py-3">Quantity</th>
+                <th className="px-4 py-3">Price each</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[...product.tiers].sort((a, b) => a.qty - b.qty).map((t) => (
+                <tr key={t.qty} className="border-t border-slate-200">
+                  <td className="px-4 py-2.5 font-semibold">{t.qty}+</td>
+                  <td className="px-4 py-2.5">{money(t.price)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {others.length > 0 && (
+        <section className="mt-12">
+          <h2 className="text-xl font-black text-navy">You may also like</h2>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {others.map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

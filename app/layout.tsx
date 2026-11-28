@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
@@ -25,7 +26,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col bg-white text-slate-900">
         <CartProvider>
-          <SiteChrome>{children}</SiteChrome>
+          <Suspense fallback={<main className="flex-1">{children}</main>}>
+            <SiteChrome>{children}</SiteChrome>
+          </Suspense>
         </CartProvider>
       </body>
     </html>

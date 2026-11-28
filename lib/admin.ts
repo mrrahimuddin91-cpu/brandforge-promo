@@ -4,7 +4,16 @@
 // backend replaces them with server storage. Nothing here is real auth,
 // real email or real payments — see the notes in /admin/settings.
 
-import { LANYARDS, money, type LanyardProduct } from "./data";
+import {
+  ATTACHMENTS,
+  BAND_COLOURS,
+  LANYARDS,
+  LENGTHS,
+  money,
+  WIDTHS,
+  type LanyardProduct,
+  type PriceTier,
+} from "./data";
 
 // Demo gate only — NOT production auth. Replace with real auth + Medusa.
 export const ADMIN_PASSWORD = "brandforge-admin";
@@ -216,6 +225,266 @@ export function getEffectiveProducts(): LanyardProduct[] {
   const overrides = loadProductOverrides();
   return LANYARDS.map((p) => withOverride(p, overrides[p.slug]));
 }
+
+// ---- Managed products (v3) ----
+// The admin product store. Seeded from lib/data.ts on first load, then the
+// admin is the source of truth IN THIS BROWSER (localStorage). The storefront
+// reads this store client-side, so add/edit/delete in /admin/products shows
+// up on the frontend in the same browser. Medusa will move this to the server.
+
+export const PRODUCTS_V3_KEY = "brandforge_products_v3";
+export const PRODUCTS_V3_MIGRATED_KEY = "brandforge_products_v3_migrated";
+
+export const PRODUCT_CATEGORIES = [
+  "Lanyards",
+  "Wristbands",
+  "Lapel Pins",
+  "Stickers",
+  "Apparel",
+  "Drinkware",
+  "Can Coolers",
+  "Corporate Gifts",
+] as const;
+export type ProductCategory = (typeof PRODUCT_CATEGORIES)[number];
+
+export const PRODUCT_STATUSES = ["Active", "Draft", "Inactive"] as const;
+export type ProductStatus = (typeof PRODUCT_STATUSES)[number];
+
+export function categorySlug(category: string): string {
+  const map: Record<string, string> = {
+    Lanyards: "lanyards",
+    Wristbands: "wristbands",
+    "Lapel Pins": "pins",
+    Stickers: "stickers",
+    Apparel: "apparel",
+    Drinkware: "drinkware",
+    "Can Coolers": "can-coolers",
+    "Corporate Gifts": "corporate-gifts",
+  };
+  return map[category] ?? slugify(category);
+}
+
+export function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80);
+}
+
+export type ProductSpec = { key: string; value: string };
+
+export type ManagedProduct = LanyardProduct & {
+  id: string;
+  category: ProductCategory;
+  status: ProductStatus;
+  featured: boolean;
+  sortOrder: number;
+  shortDescription: string;
+  compareAtPrice: number | null;
+  lengths: string[];
+  widths: string[];
+  colours: string[];
+  attachments: string[];
+  features: string[];
+  specifications: ProductSpec[];
+  metaTitle: string;
+  metaDescription: string;
+  metaKeywords: string;
+  ogTitle: string;
+  ogDescription: string;
+  badge: string;
+  imageDataUrl: string;
+};
+
+export function productUrl(p: ManagedProduct): string {
+  return p.category === "Lanyards" ? `/lanyards/${p.slug}` : `/products/${p.slug}`;
+}
+
+export function seedManagedProducts(): ManagedProduct[] {
+  return LANYARDS.map((p, i) => {
+    const tiers = [...p.tiers].sort((a, b) => a.qty - b.qty);
+    return {
+      ...p,
+      tiers,
+      id: p.slug,
+      category: "Lanyards" as ProductCategory,
+      status: "Active" as ProductStatus,
+      featured: true,
+      sortOrder: i + 1,
+      shortDescription: p.description,
+      compareAtPrice: null,
+      lengths: [...LENGTHS],
+      widths: WIDTHS.map((w) => w.label),
+      colours: BAND_COLOURS.map((c) => c.name),
+      attachments: ATTACHMENTS.map((a) => a.label),
+      features: [...p.bestFor.map((b) => `Great for ${b.toLowerCase()}`), "Free digital proof included", "Made to order — shipped fast"],
+      specifications: [
+        { key: "Material", value: p.material },
+        { key: "Print method", value: p.printMethod },
+        { key: "Lengths", value: "30, 36, 42, 48 in" },
+        { key: "Widths", value: '5/8", 3/4", 1"' },
+        { key: "Minimum quantity", value: String(p.minQty) },
+      ],
+      metaTitle: `${p.name} — BrandForge Promo`,
+      metaDescription: `${p.description} From ${money(p.fromPrice)} each, minimum ${p.minQty}.`,
+      metaKeywords: `custom ${p.shortName.toLowerCase()} lanyards, personalised lanyards, logo lanyards, bulk lanyards`,
+      ogTitle: `${p.name} — BrandForge Promo`,
+      ogDescription: p.description,
+      badge: i === 0 ? "Bestseller" : "",
+      imageDataUrl: "",
+    };
+  });
+}
+
+export function blankManagedProduct(): ManagedProduct {
+  return {
+    id: `p-${Date.now().toString(36)}`,
+    slug: "",
+    sku: "",
+    name: "",
+    shortName: "",
+    category: "Lanyards",
+    status: "Draft",
+    featured: false,
+    sortOrder: 99,
+    fromPrice: 0.5,
+    compareAtPrice: null,
+    minQty: 1,
+    material: "",
+    printMethod: "",
+    description: "",
+    shortDescription: "",
+    bestFor: [],
+    colour: "#2563eb",
+    tiers: [{ qty: 1, price: 0.5 }],
+    lengths: [...LENGTHS],
+    widths: WIDTHS.map((w) => w.label),
+    colours: BAND_COLOURS.map((c) => c.name),
+    attachments: ATTACHMENTS.map((a) => a.label),
+    features: [],
+    specifications: [],
+    metaTitle: "",
+    metaDescription: "",
+    metaKeywords: "",
+    ogTitle: "",
+    ogDescription: "",
+    badge: "",
+    imageDataUrl: "",
+  };
+}
+
+/** One-time migration of the v2 overrides (from-price / min-qty / active). */
+function migrateV2Overrides(products: ManagedProduct[]): ManagedProduct[] {
+  if (typeof window === "undefined") return products;
+  if (localStorage.getItem(PRODUCTS_V3_MIGRATED_KEY)) return products;
+  const overrides = loadProductOverrides();
+  localStorage.setItem(PRODUCTS_V3_MIGRATED_KEY, "1");
+  if (Object.keys(overrides).length === 0) return products;
+  return products.map((p) => {
+    const ov = overrides[p.slug];
+    if (!ov) return p;
+    const tiers = [...p.tiers];
+    if (ov.fromPrice !== undefined && tiers.length > 0) {
+      tiers[tiers.length - 1] = { ...tiers[tiers.length - 1], price: ov.fromPrice };
+    }
+    return {
+      ...p,
+      fromPrice: ov.fromPrice ?? p.fromPrice,
+      minQty: ov.minQty ?? p.minQty,
+      status: ov.active === false ? ("Inactive" as ProductStatus) : p.status,
+      tiers,
+    };
+  });
+}
+
+/** All managed products. Server render = seed (no localStorage on server). */
+export function loadManagedProducts(): ManagedProduct[] {
+  if (typeof window === "undefined") return seedManagedProducts();
+  const stored = readJson<ManagedProduct[]>(PRODUCTS_V3_KEY);
+  if (stored && Array.isArray(stored) && stored.length > 0) return stored;
+  const seeded = migrateV2Overrides(seedManagedProducts());
+  writeJson(PRODUCTS_V3_KEY, seeded);
+  return seeded;
+}
+
+export function saveManagedProducts(products: ManagedProduct[]) {
+  writeJson(PRODUCTS_V3_KEY, products);
+}
+
+export function resetManagedProducts(): ManagedProduct[] {
+  const seeded = seedManagedProducts();
+  saveManagedProducts(seeded);
+  return seeded;
+}
+
+export function upsertManagedProduct(product: ManagedProduct): ManagedProduct[] {
+  const products = loadManagedProducts();
+  const idx = products.findIndex((p) => p.id === product.id);
+  const next = idx >= 0
+    ? products.map((p, i) => (i === idx ? product : p))
+    : [...products, product];
+  saveManagedProducts(next);
+  return next;
+}
+
+export function deleteManagedProduct(id: string): ManagedProduct[] {
+  const next = loadManagedProducts().filter((p) => p.id !== id);
+  saveManagedProducts(next);
+  return next;
+}
+
+export function duplicateManagedProduct(id: string): ManagedProduct | null {
+  const products = loadManagedProducts();
+  const src = products.find((p) => p.id === id);
+  if (!src) return null;
+  const baseSlug = `${src.slug}-copy`;
+  let slug = baseSlug;
+  let n = 2;
+  while (products.some((p) => p.slug === slug)) slug = `${baseSlug}-${n++}`;
+  const copy: ManagedProduct = {
+    ...src,
+    id: `p-${Date.now().toString(36)}`,
+    slug,
+    name: `${src.name} (Copy)`,
+    shortName: src.shortName,
+    status: "Draft",
+    sortOrder: 99,
+    sku: `${src.sku}-COPY`,
+  };
+  upsertManagedProduct(copy);
+  return copy;
+}
+
+export function validateManagedProduct(
+  p: ManagedProduct,
+  all: ManagedProduct[],
+): string[] {
+  const errors: string[] = [];
+  if (!p.name.trim()) errors.push("Product name is required.");
+  if (!p.slug.trim()) errors.push("Slug is required.");
+  else if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(p.slug))
+    errors.push("Slug must be lowercase letters, numbers and hyphens only.");
+  else if (all.some((o) => o.slug === p.slug && o.id !== p.id))
+    errors.push(`Slug "${p.slug}" is already used by another product.`);
+  if (!p.sku.trim()) errors.push("SKU is required.");
+  if (!(p.fromPrice > 0)) errors.push("From price must be more than $0.");
+  if (!(p.minQty >= 1)) errors.push("Minimum quantity must be at least 1.");
+  if (!p.tiers || p.tiers.length < 1) errors.push("Add at least one price tier.");
+  else if (p.tiers.some((t) => !(t.qty >= 1) || !(t.price > 0)))
+    errors.push("Every tier needs a quantity of at least 1 and a price over $0.");
+  return errors;
+}
+
+export function unitPriceForManaged(p: ManagedProduct, qty: number): number {
+  const tiers = [...p.tiers].sort((a, b) => a.qty - b.qty);
+  let price = tiers[tiers.length - 1].price;
+  for (const t of tiers) if (qty >= t.qty) price = t.price;
+  return price;
+}
+
+export type { PriceTier };
 
 // ---- Settings ----
 

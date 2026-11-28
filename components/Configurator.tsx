@@ -9,23 +9,33 @@ import {
   LENGTHS,
   WIDTHS,
   money,
-  unitPriceFor,
-  type LanyardProduct,
 } from "@/lib/data";
 import { useCart } from "@/lib/cart";
-import { loadProductOverrides, withOverride } from "@/lib/admin";
+import { unitPriceForManaged, type ManagedProduct } from "@/lib/admin";
 import LanyardArt from "./LanyardArt";
 
-export default function Configurator({ product }: { product: LanyardProduct }) {
+export default function Configurator({ product }: { product: ManagedProduct }) {
   const { addItem } = useCart();
-  // Admin product overrides (this browser, v2) — price/min-qty edits in /admin/products.
-  const [effective] = useState<LanyardProduct>(
-    () => withOverride(product, loadProductOverrides()[product.slug]),
-  );
-  const [length, setLength] = useState("36 in");
-  const [width, setWidth] = useState(WIDTHS[1]);
-  const [attachment, setAttachment] = useState(ATTACHMENTS[0]);
-  const [bandColour, setBandColour] = useState(BAND_COLOURS[0]);
+  // The product passed in is already the admin-managed product (v3 store),
+  // including its own lengths / widths / attachments / colours / tiers.
+  const effective = product;
+  const availableLengths = product.lengths?.length ? product.lengths : LENGTHS;
+  const availableWidths = product.widths?.length
+    ? WIDTHS.filter((w) => product.widths.includes(w.label))
+    : WIDTHS;
+  const widthOptions = availableWidths.length ? availableWidths : WIDTHS;
+  const availableAttachments = product.attachments?.length
+    ? ATTACHMENTS.filter((a) => product.attachments.includes(a.label))
+    : ATTACHMENTS;
+  const attachmentOptions = availableAttachments.length ? availableAttachments : ATTACHMENTS;
+  const availableColours = product.colours?.length
+    ? BAND_COLOURS.filter((c) => product.colours.includes(c.name))
+    : BAND_COLOURS;
+  const colourOptions = availableColours.length ? availableColours : BAND_COLOURS;
+  const [length, setLength] = useState(availableLengths.includes("36 in") ? "36 in" : availableLengths[0]);
+  const [width, setWidth] = useState(widthOptions[1] ?? widthOptions[0]);
+  const [attachment, setAttachment] = useState(attachmentOptions[0]);
+  const [bandColour, setBandColour] = useState(colourOptions[0]);
   const [imprintColour, setImprintColour] = useState("White");
   const [qty, setQty] = useState(product.minQty);
   const [customText, setCustomText] = useState("");
@@ -34,7 +44,7 @@ export default function Configurator({ product }: { product: LanyardProduct }) {
   const [added, setAdded] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const baseUnit = unitPriceFor(effective, Math.max(qty, effective.minQty));
+  const baseUnit = unitPriceForManaged(effective, Math.max(qty, effective.minQty));
   const unitPrice = baseUnit + width.add + attachment.add;
   const total = unitPrice * Math.max(qty, effective.minQty);
   const belowMin = qty < effective.minQty;
@@ -109,7 +119,7 @@ export default function Configurator({ product }: { product: LanyardProduct }) {
         <div>
           <label className="font-bold text-navy">1. Length</label>
           <div className="mt-2 flex flex-wrap gap-2">
-            {LENGTHS.map((l) => (
+            {availableLengths.map((l) => (
               <button key={l} type="button" onClick={() => setLength(l)}
                 className={`rounded-lg border px-3 py-2 text-sm font-semibold ${length === l ? "border-navy bg-navy text-white" : "border-slate-300 bg-white hover:border-navy"}`}>
                 {l}
@@ -121,7 +131,7 @@ export default function Configurator({ product }: { product: LanyardProduct }) {
         <div>
           <label className="font-bold text-navy">2. Width</label>
           <div className="mt-2 flex flex-wrap gap-2">
-            {WIDTHS.map((w) => (
+            {widthOptions.map((w) => (
               <button key={w.label} type="button" onClick={() => setWidth(w)}
                 className={`rounded-lg border px-3 py-2 text-sm font-semibold ${width.label === w.label ? "border-navy bg-navy text-white" : "border-slate-300 bg-white hover:border-navy"}`}>
                 {w.label}{w.add > 0 ? ` (+${money(w.add)})` : ""}
@@ -133,7 +143,7 @@ export default function Configurator({ product }: { product: LanyardProduct }) {
         <div>
           <label className="font-bold text-navy">3. Attachment</label>
           <div className="mt-2 flex flex-wrap gap-2">
-            {ATTACHMENTS.map((a) => (
+            {attachmentOptions.map((a) => (
               <button key={a.label} type="button" onClick={() => setAttachment(a)}
                 className={`rounded-lg border px-3 py-2 text-sm font-semibold ${attachment.label === a.label ? "border-navy bg-navy text-white" : "border-slate-300 bg-white hover:border-navy"}`}>
                 {a.label}{a.add > 0 ? ` (+${money(a.add)})` : ""}
@@ -145,7 +155,7 @@ export default function Configurator({ product }: { product: LanyardProduct }) {
         <div>
           <label className="font-bold text-navy">4. Band colour</label>
           <div className="mt-2 flex flex-wrap gap-2">
-            {BAND_COLOURS.map((c) => (
+            {colourOptions.map((c) => (
               <button key={c.name} type="button" onClick={() => setBandColour(c)} title={c.name}
                 aria-label={`Band colour ${c.name}`}
                 className={`h-9 w-9 rounded-full border-2 ${bandColour.name === c.name ? "border-navy ring-2 ring-forge" : "border-slate-300"}`}

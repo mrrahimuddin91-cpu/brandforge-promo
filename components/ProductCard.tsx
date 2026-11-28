@@ -1,35 +1,44 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
-import type { LanyardProduct } from "@/lib/data";
 import { money } from "@/lib/data";
-import { loadProductOverrides, withOverride } from "@/lib/admin";
+import { productUrl, type ManagedProduct } from "@/lib/admin";
 import LanyardArt from "./LanyardArt";
 
-export default function ProductCard({ product }: { product: LanyardProduct }) {
-  // Lazy initialisers apply the admin override once; on the server there
-  // is no override, so the server render matches the first client render.
-  const [effective] = useState<LanyardProduct>(
-    () => withOverride(product, loadProductOverrides()[product.slug]),
-  );
-  const [inactive] = useState(
-    () => loadProductOverrides()[product.slug]?.active === false,
-  );
+export default function ProductCard({ product }: { product: ManagedProduct }) {
+  const inactive = product.status !== "Active";
+  const href = productUrl(product);
 
   const body = (
     <>
-      <LanyardArt colour={effective.colour} label={effective.name} className="h-44 w-full object-cover" />
+      {product.imageDataUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={product.imageDataUrl} alt={product.name} className="h-44 w-full object-cover" />
+      ) : (
+        <LanyardArt colour={product.colour} label={product.name} className="h-44 w-full object-cover" />
+      )}
       <div className="p-4">
         <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
-          SKU {effective.sku} · Min. {effective.minQty}
+          SKU {product.sku} · Min. {product.minQty}
         </p>
-        <h3 className="mt-1 font-bold text-navy group-hover:text-forge">{effective.name}</h3>
-        <p className="mt-1 line-clamp-2 text-sm text-slate-600">{effective.description}</p>
+        <h3 className="mt-1 font-bold text-navy group-hover:text-forge">{product.name}</h3>
+        <p className="mt-1 line-clamp-2 text-sm text-slate-600">
+          {product.shortDescription || product.description}
+        </p>
         <p className="mt-3 text-lg font-black text-navy">
-          {money(effective.fromPrice)} <span className="text-sm font-semibold text-slate-500">/ each</span>
+          {product.compareAtPrice && product.compareAtPrice > product.fromPrice && (
+            <span className="mr-2 text-sm font-semibold text-slate-400 line-through">
+              {money(product.compareAtPrice)}
+            </span>
+          )}
+          {money(product.fromPrice)} <span className="text-sm font-semibold text-slate-500">/ each</span>
         </p>
         <p className="text-xs text-slate-500">Price falls as quantity rises — see tier table on the product page.</p>
+        {product.badge && (
+          <p className="mt-2 inline-block rounded bg-amber-100 px-2 py-1 text-xs font-bold text-amber-800">
+            {product.badge}
+          </p>
+        )}
         {inactive && (
           <p className="mt-2 inline-block rounded bg-red-100 px-2 py-1 text-xs font-bold text-red-700">
             Currently unavailable
@@ -49,7 +58,7 @@ export default function ProductCard({ product }: { product: LanyardProduct }) {
 
   return (
     <Link
-      href={`/lanyards/${effective.slug}`}
+      href={href}
       className="group overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:shadow-md"
     >
       {body}

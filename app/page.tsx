@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { LANYARDS, SHOP_BY_USE, SHOP_CATEGORIES } from "@/lib/data";
-import ProductCard from "@/components/ProductCard";
+import { SHOP_BY_USE, SHOP_CATEGORIES } from "@/lib/data";
+import { BestsellerGrid } from "@/components/StorefrontProducts";
 import LanyardArt from "@/components/LanyardArt";
 
 const VALUE_PROPS = [
@@ -117,11 +117,7 @@ export default function Home() {
         <div className="mx-auto max-w-7xl px-4">
           <h2 className="text-2xl font-black text-navy">Bestselling lanyards</h2>
           <p className="mt-1 text-slate-600">The styles our customers order first — every one with a live price calculator.</p>
-          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {LANYARDS.map((p) => (
-              <ProductCard key={p.slug} product={p} />
-            ))}
-          </div>
+          <BestsellerGrid />
           <div className="mt-6 text-center">
             <Link href="/lanyards" className="inline-block rounded-lg bg-navy px-6 py-3 font-bold text-white">
               View all 8 lanyard styles →
