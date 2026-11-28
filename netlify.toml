@@ -1,0 +1,8 @@
+# Netlify deploy config for BrandForge Promo (Next.js 16)
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "20"
+  NPM_FLAGS = "--no-audit --no-fund"
