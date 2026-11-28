@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   blankConfigOption,
@@ -32,13 +32,22 @@ export default function AdminOptions() {
   const [group, setGroup] = useState<OptionGroupKey>("lengths");
   const [errors, setErrors] = useState<string[]>([]);
   const [saved, setSaved] = useState(false);
+  const [autoSaved, setAutoSaved] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-  // Labels that existed when this page opened — a label that appears
-  // here for the first time is a NEW option, and is offered on all
-  // products by default (the admin can untick it per product).
-  const initialLabelsRef = useRef<Set<string>>(
-    new Set(loadConfigOptions().map((o) => `${o.group}::${o.label.toLowerCase()}`)),
+  // v6.1 — BUG FIX: options used to be saved only when the admin clicked
+  // "Save options". Adding an option and then navigating to Admin →
+  // Products (without scrolling down to Save) silently discarded it, so
+  // it never appeared in the product edit form. Options now AUTO-SAVE on
+  // every change (debounced, only when valid) — there is no separate
+  // save step to miss. The manual Save button is kept as a confirmation.
+  // Previous options, keyed by ID (not label): renaming an option used
+  // to drop it from products (pruning matched by label). Matching by ID
+  // renames it in products too.
+  const prevOptionsRef = useRef<Map<string, string>>(
+    new Map(loadConfigOptions().map((o) => [o.id, o.label])),
   );
+  const firstRenderRef = useRef(true);
+  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const groupMeta = OPTION_GROUPS.find((g) => g.key === group)!;
   const isColourGroup = group === "bandColours" || group === "imprintColours";
@@ -82,29 +91,41 @@ export default function AdminOptions() {
     setSaved(false);
   }
 
-  /** When an option is deleted, prune it from products that had it
-   * selected — and never leave a product with zero choices in a group.
-   * When an option is NEW (added on this page), offer it on all
-   * products by default. */
+  /** Keep products in step with the options store (v6.1, ID-based):
+   * - Renamed option (same ID, new label): rename it in every product
+   *   that had it selected, instead of dropping it.
+   * - Deleted option: remove it from products that had it selected.
+   * - Edited price add-on / hex: products store labels only, so the
+   *   new price/colour flows through automatically (configurator reads
+   *   the live store by label).
+   * - NEW option: deliberately NOT auto-ticked on products. It appears
+   *   in the product edit form (unticked) so the admin can tick it for
+   *   the products it applies to — auto-ticking it everywhere was
+   *   surprising, and the old label-based prune could not tell a new
+   *   option from a renamed one. A product is never left with zero
+   *   choices in a group: if pruning empties a group, all active
+   *   options in that group are restored for that product. */
   function pruneProductsAfterSave(next: ConfigOption[]) {
     const products = loadManagedProducts();
     let changed = false;
     const activeLabels = (g: OptionGroupKey) =>
       next.filter((o) => o.group === g && o.active).map((o) => o.label);
-    const newLabels = (g: OptionGroupKey) =>
-      next
-        .filter((o) => o.group === g && o.active && !initialLabelsRef.current.has(`${g}::${o.label.toLowerCase()}`))
-        .map((o) => o.label);
+    const byId = new Map(next.map((o) => [o.id, o]));
+    const prevMap = prevOptionsRef.current;
     const prune = (p: ManagedProduct): ManagedProduct => {
       const keep = (field: "lengths" | "widths" | "attachments" | "colours", g: OptionGroupKey) => {
-        const kept = p[field].filter((label) =>
+        const renamed = p[field].map((label) => {
+          // Find the option whose label used to be this one (same ID).
+          for (const [id, oldLabel] of prevMap) {
+            const opt = byId.get(id);
+            if (opt && opt.group === g && oldLabel === label) return opt.label;
+          }
+          return label;
+        });
+        const kept = renamed.filter((label) =>
           next.some((o) => o.group === g && o.label === label),
         );
-        const withNew = [...kept];
-        for (const label of newLabels(g)) {
-          if (!withNew.includes(label)) withNew.push(label);
-        }
-        return withNew.length > 0 ? withNew : activeLabels(g);
+        return kept.length > 0 ? kept : activeLabels(g);
       };
       const nextP: ManagedProduct = {
         ...p,
@@ -123,16 +144,44 @@ export default function AdminOptions() {
         window.dispatchEvent(new Event("brandforge-products-changed"));
       }
     }
-    initialLabelsRef.current = new Set(next.map((o) => `${o.group}::${o.label.toLowerCase()}`));
+    prevOptionsRef.current = new Map(next.map((o) => [o.id, o.label]));
   }
+
+  /** Persist one set of options + keep products in step. */
+  function persist(next: ConfigOption[]) {
+    saveConfigOptions(next);
+    pruneProductsAfterSave(next);
+  }
+
+  // v6.1 auto-save: every change is written to localStorage (debounced,
+  // only when the options are valid — e.g. not while a new option's
+  // label is still empty). Without this, adding an option and leaving
+  // the page without clicking Save discarded it entirely.
+  useEffect(() => {
+    if (firstRenderRef.current) {
+      firstRenderRef.current = false;
+      return;
+    }
+    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+    autoSaveTimerRef.current = setTimeout(() => {
+      if (validateConfigOptions(options).length > 0) return;
+      persist(options);
+      setAutoSaved(true);
+      setSaved(false);
+    }, 500);
+    return () => {
+      if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [options]);
 
   function save() {
     const errs = validateConfigOptions(options);
     setErrors(errs);
     if (errs.length > 0) return;
-    saveConfigOptions(options);
-    pruneProductsAfterSave(options);
+    persist(options);
     setSaved(true);
+    setAutoSaved(false);
   }
 
   function reset() {
@@ -143,9 +192,10 @@ export default function AdminOptions() {
     )
       return;
     const next = resetConfigOptions();
+    // Reset restores the seed, so treat every seeded label as known —
+    // products keep their selections where the label still exists.
+    prevOptionsRef.current = new Map(next.map((o) => [o.id, o.label]));
     setOptions(next);
-    // Everything restored counts as new, so products offer it again.
-    initialLabelsRef.current = new Set();
     pruneProductsAfterSave(next);
     setErrors([]);
     setSaved(true);
@@ -157,9 +207,10 @@ export default function AdminOptions() {
       <p className="mt-1 max-w-3xl text-slate-600">
         Everything a buyer picks in Step 1 (and Step 4, imprint colour) of the
         configurator lives here. Add a new length, width, attachment or colour,
-        change its price add-on, or delete one — the configurator on the
-        storefront updates as soon as you save. Which options apply to a
-        single product is set on that product in{" "}
+        change its price add-on, or delete one — changes save automatically,
+        so you can leave this page straight away. A new option then appears
+        in the product edit form (unticked) — tick it there to offer it on
+        that product, in{" "}
         <Link href="/admin/products" className="font-bold text-forge underline">
           Admin → Products
         </Link>
@@ -311,14 +362,26 @@ export default function AdminOptions() {
           Reset to defaults
         </button>
         {saved && <span className="text-sm font-bold text-green-700">Saved in this browser.</span>}
+        {!saved && autoSaved && <span className="text-sm font-bold text-green-700">✓ Saved automatically in this browser.</span>}
+        {!saved && !autoSaved && (
+          <span className="text-sm text-slate-600">Changes save automatically — the Save button is just a confirmation.</span>
+        )}
       </div>
 
       <h2 className="mt-8 text-lg font-black text-navy">How it works</h2>
       <ul className="mt-3 max-w-3xl list-disc space-y-2 rounded-xl border border-slate-200 bg-white p-5 pl-9 text-sm text-slate-700">
         <li>Lengths, widths and attachments show their price add-on in the configurator, e.g. 3/4&quot; (+$0.05) — the add-on is charged per unit, on top of the tier price.</li>
+        <li>
+          <strong>How to add an option to a product:</strong> add it here, then
+          open that product in Admin → Products → Edit — the new option
+          appears in “Configurator options for this product”, unticked. Tick
+          it and save the product, and buyers can pick it in the
+          configurator. A product with no selection saved yet offers every
+          active option.
+        </li>
+        <li>Renaming an option renames it on products that had it selected; editing its price add-on or colour updates it everywhere at once.</li>
         <li>Disabling an option hides it from buyers but keeps it for later; deleting it removes it from products too (a product is never left with zero choices in a group).</li>
         <li>Use the ↑ ↓ buttons to change the order buyers see the options in.</li>
-        <li>To offer an option on only some products, use the “Configurator options for this product” section on the product edit page.</li>
       </ul>
     </div>
   );

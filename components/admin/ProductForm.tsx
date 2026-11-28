@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { activeOptionsForGroup } from "@/lib/options";
+import { money } from "@/lib/data";
+import { activeOptionsForGroup, optionsForGroup } from "@/lib/options";
 import { useConfigOptions } from "@/lib/useOptions";
 import {
   PRODUCT_CATEGORIES,
@@ -15,6 +16,8 @@ const inputCls = "mt-1 w-full rounded-lg border border-slate-300 px-3 py-2";
 const labelCls = "block text-sm font-bold text-navy";
 const sectionCls = "rounded-xl border border-slate-200 bg-white p-5";
 
+export type ToggleOptionItem = { label: string; add: number };
+
 function ToggleList({
   label,
   options,
@@ -23,29 +26,44 @@ function ToggleList({
   minOne,
 }: {
   label: string;
-  options: string[];
+  options: ToggleOptionItem[];
   selected: string[];
   onChange: (next: string[]) => void;
   /** When true, the last selected option cannot be removed. */
   minOne?: boolean;
 }) {
+  const allSelected = options.length > 0 && options.every((o) => selected.includes(o.label));
   return (
     <div>
-      <p className={labelCls}>{label}</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <p className={labelCls}>{label}</p>
+        {options.length > 0 && (
+          <button
+            type="button"
+            onClick={() =>
+              onChange(allSelected ? [] : options.map((o) => o.label))
+            }
+            className="text-xs font-bold text-forge underline"
+          >
+            {allSelected ? "Clear all" : "Select all"}
+          </button>
+        )}
+      </div>
       <div className="mt-2 flex flex-wrap gap-2">
         {options.map((o) => {
-          const on = selected.includes(o);
+          const on = selected.includes(o.label);
           const isLast = minOne && on && selected.length === 1;
           return (
             <button
-              key={o}
+              key={o.label}
               type="button"
               disabled={isLast}
               title={isLast ? "A product needs at least one option in this group" : undefined}
-              onClick={() => onChange(on ? selected.filter((x) => x !== o) : [...selected, o])}
+              onClick={() => onChange(on ? selected.filter((x) => x !== o.label) : [...selected, o.label])}
               className={`rounded-lg border px-3 py-1.5 text-sm font-semibold ${on ? "border-navy bg-navy text-white" : "border-slate-300 bg-white hover:border-navy"} ${isLast ? "cursor-not-allowed opacity-60" : ""}`}
             >
-              {o}
+              {o.label}
+              {o.add > 0 ? ` (+${money(o.add)})` : ""}
             </button>
           );
         })}
@@ -77,9 +95,48 @@ export default function ProductForm({
   const [slugTouched, setSlugTouched] = useState(!!initial.slug);
   const fileRef = useRef<HTMLInputElement>(null);
   // v6: the option lists come from the admin options store, not hardcoded.
+  // v6.1: useConfigOptions() re-reads the store live, so an option added
+  // in Admin → Options appears here the moment this form opens — and
+  // refreshes if the store changes while the form is open. New options
+  // appear UNTICKED: tick them to offer them on this product.
   const allOptions = useConfigOptions();
-  const optionLabels = (group: "lengths" | "widths" | "attachments" | "bandColours") =>
-    activeOptionsForGroup(allOptions, group).map((o) => o.label);
+  const optionItems = (group: "lengths" | "widths" | "attachments" | "bandColours"): ToggleOptionItem[] =>
+    activeOptionsForGroup(allOptions, group).map((o) => ({ label: o.label, add: o.add }));
+
+  // v6.1: if an option is renamed or deleted in Admin → Options while
+  // this form is open, drop the stale label from this product's
+  // selection (a renamed option is already renamed in the stored
+  // product by the Options page; this covers the in-memory form state).
+  // Never leave a group empty — fall back to all active options.
+  // Done as a render-time adjustment (the React pattern for "adjusting
+  // state when a prop changes") — this Next version forbids setState
+  // inside an effect.
+  const [prevAllOptions, setPrevAllOptions] = useState(allOptions);
+  if (prevAllOptions !== allOptions) {
+    setPrevAllOptions(allOptions);
+    setP((prev) => {
+      const prune = (
+        selected: string[],
+        group: "lengths" | "widths" | "attachments" | "bandColours",
+      ) => {
+        // Keep disabled options in the selection (re-enabling restores
+        // them); drop only labels that no longer exist in the store.
+        const existing = optionsForGroup(allOptions, group).map((o) => o.label);
+        const kept = selected.filter((s) => existing.includes(s));
+        return kept.length > 0
+          ? kept
+          : activeOptionsForGroup(allOptions, group).map((o) => o.label);
+      };
+      const next: ManagedProduct = {
+        ...prev,
+        lengths: prune(prev.lengths, "lengths"),
+        widths: prune(prev.widths, "widths"),
+        attachments: prune(prev.attachments, "attachments"),
+        colours: prune(prev.colours, "bandColours"),
+      };
+      return JSON.stringify(next) === JSON.stringify(prev) ? prev : next;
+    });
+  }
 
   function set<K extends keyof ManagedProduct>(key: K, value: ManagedProduct[K]) {
     setP((prev) => ({ ...prev, [key]: value }));
@@ -283,19 +340,21 @@ export default function ProductForm({
         </div>
         <p className="mt-1 text-sm text-slate-600">
           Configurator options for this product — tick the options this
-          product offers (at least one in each group). A product with no
-          selection saved yet offers every active option. Manage the master
-          lists (add / edit / delete, price add-ons) in{" "}
+          product offers (at least one in each group). <strong>New options
+          you add in Admin → Options appear here, unticked — tick them to
+          offer them on this product</strong>, then save the product. A
+          product with no selection saved yet offers every active option.
+          Manage the master lists (add / edit / delete, price add-ons) in{" "}
           <a href="/admin/options" className="font-bold text-forge underline">
             Admin → Options
           </a>
           .
         </p>
         <div className="mt-4 space-y-4">
-          <ToggleList label="Lengths" options={optionLabels("lengths")} selected={p.lengths} onChange={(v) => set("lengths", v)} minOne />
-          <ToggleList label="Widths" options={optionLabels("widths")} selected={p.widths} onChange={(v) => set("widths", v)} minOne />
-          <ToggleList label="Attachments" options={optionLabels("attachments")} selected={p.attachments} onChange={(v) => set("attachments", v)} minOne />
-          <ToggleList label="Band colours" options={optionLabels("bandColours")} selected={p.colours} onChange={(v) => set("colours", v)} minOne />
+          <ToggleList label="Lengths" options={optionItems("lengths")} selected={p.lengths} onChange={(v) => set("lengths", v)} minOne />
+          <ToggleList label="Widths" options={optionItems("widths")} selected={p.widths} onChange={(v) => set("widths", v)} minOne />
+          <ToggleList label="Attachments" options={optionItems("attachments")} selected={p.attachments} onChange={(v) => set("attachments", v)} minOne />
+          <ToggleList label="Band colours" options={optionItems("bandColours")} selected={p.colours} onChange={(v) => set("colours", v)} minOne />
         </div>
         <p className={`${labelCls} mt-4`}>Specifications (key / value)</p>
         <div className="mt-2 space-y-2">
