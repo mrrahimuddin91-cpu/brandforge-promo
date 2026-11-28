@@ -1,21 +1,27 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useCart } from "@/lib/cart";
 import { formatShortDate, money, orderByDate, shippingFor, toDateInputValue } from "@/lib/data";
+import { deliveryDateFor } from "@/lib/delivery";
 import { useToday } from "@/lib/useToday";
-import { addOrder, type Order } from "@/lib/admin";
+import { addOrder, updateOrder, type Order } from "@/lib/admin";
+
+type StripeStatus = { configured: boolean; mode: "live" | "test" | "not_configured" };
 
 /**
- * Checkout v4 (research §3, §8): guest by default, max 3 steps on one page,
- * all-in total visible from the cart step — never first at payment.
- * 7 fields for a domestic order: name, email, company, street, city, state, ZIP.
- * Stripe Pay Now stays disabled (no backend); See Design, Pay Later is the
- * working flow, with a Net 30 / PO request for business buyers.
+ * Checkout v5: guest by default, max 3 steps on one page, all-in total
+ * visible from the cart step. Two payment paths:
+ * - See Design, Pay Later (working, no payment now).
+ * - Pay Now with Stripe (works only when STRIPE_SECRET_KEY is set in the
+ *   Netlify env vars — the admin shows the status at /admin/settings).
+ *   The buyer is sent to Stripe's hosted checkout; no card details ever
+ *   touch this site. Delivery extra charge (admin-set, per speed) is a
+ *   line in the all-in total.
  */
 export default function CheckoutPage() {
-  const { items, subtotal, clear } = useCart();
+  const { items, subtotal, deliveryExtra, deliveryOption, clear } = useCart();
   const today = useToday();
   const [method, setMethod] = useState<"pay-later" | "pay-now">("pay-later");
   const [name, setName] = useState("");
@@ -29,11 +35,130 @@ export default function CheckoutPage() {
   const [poRequested, setPoRequested] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [orderRef, setOrderRef] = useState("");
+  const [stripeStatus, setStripeStatus] = useState<StripeStatus | null>(null);
+  const [stripeError, setStripeError] = useState("");
+  const [paying, setPaying] = useState(false);
 
+  useEffect(() => {
+    fetch("/api/stripe-status")
+      .then((r) => r.json())
+      .then((s) => setStripeStatus(s as StripeStatus))
+      .catch(() => setStripeStatus({ configured: false, mode: "not_configured" }));
+  }, []);
+
+  const stripeReady = stripeStatus?.configured === true;
   const shipping = shippingFor(subtotal);
-  const total = subtotal + shipping;
+  const total = subtotal + deliveryExtra + shipping;
   const event = eventDate ? new Date(`${eventDate}T12:00:00`) : null;
   const orderBy = event ? orderByDate(event) : null;
+  const deliveryArrives =
+    deliveryOption && today
+      ? deliveryDateFor(
+          { id: deliveryOption.id, label: deliveryOption.label, days: deliveryOption.days, extraCharge: deliveryOption.extraCharge, active: true, isDefault: false },
+          today,
+        )
+      : null;
+
+  function buildOrder(ref: string, payMethod: "pay-later" | "stripe"): Order {
+    const orderDate = new Date();
+    const arrives = deliveryOption
+      ? deliveryDateFor(
+          { id: deliveryOption.id, label: deliveryOption.label, days: deliveryOption.days, extraCharge: deliveryOption.extraCharge, active: true, isDefault: false },
+          orderDate,
+        )
+      : null;
+    return {
+      ref,
+      date: orderDate.toISOString(),
+      name,
+      email,
+      company,
+      items: items.map((i) => ({
+        productSlug: i.productSlug,
+        productName: i.productName,
+        sku: i.sku,
+        configSummary: i.configSummary,
+        unitPrice: i.unitPrice,
+        qty: i.qty,
+        logoName: i.logoName,
+        deliveryOptionId: i.deliveryOptionId,
+        deliveryLabel: i.deliveryLabel,
+        deliveryDays: i.deliveryDays,
+        deliveryExtra: i.deliveryExtra,
+      })),
+      subtotal,
+      shipping,
+      total,
+      status: payMethod === "stripe" ? "Awaiting payment" : "New",
+      revisionsUsed: 0,
+      deliveryDate: eventDate || undefined,
+      poRequested: poRequested || undefined,
+      deliveryOptionId: deliveryOption?.id,
+      deliveryLabel: deliveryOption?.label,
+      deliveryDays: deliveryOption?.days,
+      deliveryExtra,
+      deliveryArrives: arrives ? arrives.toISOString() : undefined,
+      paymentMethod: payMethod,
+      paymentStatus: payMethod === "stripe" ? "pending" : "unpaid",
+    };
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setStripeError("");
+    const ref = `BF-${Math.floor(100000 + Math.random() * 900000)}`;
+
+    if (method === "pay-now") {
+      if (!stripeReady) {
+        setStripeError("Stripe is not connected yet — add your key in Admin → Settings → Payments, then try again. Pay Later still works.");
+        return;
+      }
+      setPaying(true);
+      // Save the order first as "Awaiting payment" so the admin has a
+      // record even if the buyer abandons Stripe Checkout.
+      const order = buildOrder(ref, "stripe");
+      addOrder(order);
+      try {
+        const res = await fetch("/api/checkout", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            items: items.map((i) => ({
+              productSlug: i.productSlug,
+              qty: i.qty,
+              unitPrice: i.unitPrice,
+              productName: i.productName,
+            })),
+            delivery: deliveryOption
+              ? { label: deliveryOption.label, days: deliveryOption.days, extraCharge: deliveryExtra }
+              : { label: "Standard", days: 10, extraCharge: 0 },
+            email,
+            orderRef: ref,
+          }),
+        });
+        const data = (await res.json()) as { url?: string; sessionId?: string; error?: string };
+        if (!res.ok || !data.url) {
+          setStripeError(data.error ?? "Stripe could not start checkout. Your order is saved as “Awaiting payment” — try again or use See Design, Pay Later.");
+          setPaying(false);
+          return;
+        }
+        if (data.sessionId) updateOrder(ref, { stripeSessionId: data.sessionId });
+        clear();
+        window.location.href = data.url;
+      } catch {
+        setStripeError("Could not reach the payment server. Your order is saved as “Awaiting payment” — try again or use See Design, Pay Later.");
+        setPaying(false);
+      }
+      return;
+    }
+
+    // See Design, Pay Later — the working flow, no payment taken.
+    const order = buildOrder(ref, "pay-later");
+    addOrder(order);
+    setOrderRef(ref);
+    setSubmitted(true);
+    clear();
+  }
 
   if (submitted) {
     return (
@@ -49,6 +174,13 @@ export default function CheckoutPage() {
           2–4 business hours. Reply to that email to request changes or approve it —
           you will get a payment link only after you approve the design.
         </p>
+        {deliveryOption && (
+          <p className="mt-3 text-slate-600">
+            Delivery: <strong>{deliveryOption.label}</strong> — {deliveryOption.days} days
+            {deliveryArrives && <> (arrives <strong>{formatShortDate(deliveryArrives)}</strong>)</>}
+            {deliveryExtra > 0 && <> · +{money(deliveryExtra)}</>}.
+          </p>
+        )}
         {event && (
           <p className="mt-3 text-slate-600">
             Your in-hands date is <strong>{formatShortDate(event)}</strong>
@@ -86,40 +218,6 @@ export default function CheckoutPage() {
     );
   }
 
-  function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (method === "pay-now") return; // Stripe not connected yet
-    const ref = `BF-${Math.floor(100000 + Math.random() * 900000)}`;
-    const order: Order = {
-      ref,
-      date: new Date().toISOString(),
-      name,
-      email,
-      company,
-      items: items.map((i) => ({
-        productSlug: i.productSlug,
-        productName: i.productName,
-        sku: i.sku,
-        configSummary: i.configSummary,
-        unitPrice: i.unitPrice,
-        qty: i.qty,
-        logoName: i.logoName,
-      })),
-      subtotal,
-      shipping,
-      total,
-      status: "New",
-      revisionsUsed: 0,
-      deliveryDate: eventDate || undefined,
-      poRequested: poRequested || undefined,
-    };
-    // v2/v3: saved in this browser (localStorage) — the admin reads it from here.
-    addOrder(order);
-    setOrderRef(ref);
-    setSubmitted(true);
-    clear();
-  }
-
   return (
     <div className="mx-auto max-w-6xl px-4 py-10">
       <h1 className="text-3xl font-black text-navy">Checkout</h1>
@@ -151,6 +249,13 @@ export default function CheckoutPage() {
                 </div>
               ))}
             </div>
+            {deliveryOption && (
+              <p className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
+                Delivery: <strong>{deliveryOption.label}</strong> — {deliveryOption.days} days
+                {deliveryArrives && <> · arrives <strong>{formatShortDate(deliveryArrives)}</strong></>}
+                {deliveryExtra > 0 && <> · +{money(deliveryExtra)}</>}
+              </p>
+            )}
             <Link href="/cart" className="mt-3 inline-block text-sm font-bold text-forge underline">
               Edit quantities in cart →
             </Link>
@@ -244,31 +349,43 @@ export default function CheckoutPage() {
                   <span className="block text-sm text-slate-600">Free proof first. No payment taken now. Pay after you approve the design.</span>
                 </span>
               </label>
-              <label className="flex cursor-not-allowed gap-3 rounded-lg border border-slate-200 p-3 opacity-60">
-                <input type="radio" name="method" checked={method === "pay-now"} disabled />
+              <label className={`flex gap-3 rounded-lg border p-3 ${stripeReady ? "cursor-pointer" : "cursor-not-allowed opacity-60"} ${method === "pay-now" ? "border-navy bg-slate-50" : "border-slate-200"}`}>
+                <input type="radio" name="method" checked={method === "pay-now"} disabled={!stripeReady} onChange={() => setMethod("pay-now")} />
                 <span>
-                  <strong>Pay Now (Stripe) — coming soon</strong>
+                  <strong>Pay Now with Stripe {stripeStatus && stripeStatus.mode === "live" ? "(Live)" : stripeStatus?.mode === "test" ? "(Test mode)" : ""}</strong>
                   <span className="block text-sm text-slate-600">
-                    Card payments are not connected yet. Please use See Design, Pay Later for now.
-                    We never ask for card details on this page.
+                    {stripeReady
+                      ? `Pay ${money(total)} now by card, Apple Pay or Google Pay on Stripe's secure checkout. Your free proof still comes first — production starts only after you approve it.`
+                      : "Stripe is not connected yet — add your key in Admin → Settings → Payments. Pay Later still works."}
                   </span>
                 </span>
               </label>
             </fieldset>
+            {stripeError && (
+              <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-700">{stripeError}</p>
+            )}
             <p className="mt-3 text-sm text-slate-600">
-              When card payments launch: Visa · Mastercard · Amex · PayPal · Apple Pay.
+              Card payments run on Stripe&rsquo;s hosted checkout — Visa · Mastercard · Amex · Apple Pay · Google Pay.
+              We never ask for card details on this page.
             </p>
-            <button type="submit" className="mt-4 w-full rounded-lg bg-forge px-4 py-3 font-bold text-white hover:bg-orange-600">
-              Submit Order — Get My Free Proof →
+            <button
+              type="submit"
+              disabled={paying}
+              className="mt-4 w-full rounded-lg bg-forge px-4 py-3 font-bold text-white hover:bg-orange-600 disabled:opacity-60"
+            >
+              {paying
+                ? "Starting secure Stripe checkout…"
+                : method === "pay-now"
+                  ? `Pay ${money(total)} Now with Stripe →`
+                  : "Submit Order — Get My Free Proof →"}
             </button>
             <p className="mt-3 text-center text-xs text-slate-600">
               🔒 Secure checkout · SSL · Delivery guarantee · 30-day remake-or-refund ·{" "}
               <a href="mailto:support@brandforgepromo.com" className="font-bold underline">support@brandforgepromo.com</a>
             </p>
             <p className="mt-2 text-xs text-slate-500">
-              No payment is processed in this version. Your order is saved in this browser and
-              appears in the store admin (Orders) on this device — view it at /admin.
-              The art team emails your free proof by hand; automatic email is not connected yet.
+              Pay Later orders are saved in this browser and appear in the store admin (Orders) on this device — view
+              them at /admin. The art team emails your free proof by hand; automatic email is not connected yet.
             </p>
           </section>
         </form>
@@ -286,6 +403,12 @@ export default function CheckoutPage() {
               ))}
               <div className="flex justify-between border-t border-slate-200 pt-3 text-sm"><span>Subtotal</span><span className="font-bold">{money(subtotal)}</span></div>
               <div className="flex justify-between text-sm"><span>Artwork &amp; setup</span><span className="font-bold">$0.00 — included</span></div>
+              {deliveryOption && (
+                <div className="flex justify-between text-sm">
+                  <span>Delivery — {deliveryOption.label} ({deliveryOption.days} days{deliveryArrives ? `, arrives ${formatShortDate(deliveryArrives)}` : ""})</span>
+                  <span className="font-bold">{deliveryExtra === 0 ? "Free" : money(deliveryExtra)}</span>
+                </div>
+              )}
               <div className="flex justify-between text-sm"><span>Shipping</span><span className="font-bold">{shipping === 0 ? "Free" : money(shipping)}</span></div>
               <div className="flex justify-between text-sm"><span>Tax</span><span className="font-bold">Calculated at checkout</span></div>
               <div className="flex justify-between border-t border-slate-200 pt-3 text-lg font-black text-navy">

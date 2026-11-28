@@ -15,7 +15,15 @@ Fully custom storefront built with Next.js 16 (App Router, TypeScript, Tailwind 
   free shipping over $99.
 - Checkout: **See Design, Pay Later** flow — collect name/email, show a
   confirmation that a free proof will be emailed in 2–4 business hours, no payment taken.
-  Card payment (Stripe) is shown as coming soon and is disabled; no card details are collected.
+  **Pay Now with Stripe** (v5) — works when `STRIPE_SECRET_KEY` is set in the Netlify
+  environment variables; the buyer is sent to Stripe's hosted checkout (cards, Apple Pay,
+  Google Pay). No card details are ever collected on this site. Admin → Settings → Payments
+  shows the connection status and where to put the key; the secret key is never stored in
+  the admin (see BUILD-NOTES.md).
+- Delivery options (v5): Admin → Delivery sets speeds — Standard 10 days free,
+  Standard 7 days free, Express 5 days +$14.99, Rush 3 days +$29.99 by default. The
+  delivery date is always counted from today; the extra charge is added once per order
+  and shown in the configurator, cart and checkout totals.
 - Supporting pages: About, FAQ, Shipping, Returns, Contact, Get a Quote
   (forms show a success state; nothing is sent to a server yet).
 - Other categories (wristbands, pins, stickers, apparel, drinkware, can coolers,
@@ -36,7 +44,8 @@ npm run lint
 ## Roadmap
 
 1. **v1 (this build):** Next.js storefront, lanyard configurator, cart, pay-later checkout.
-2. **v2:** Medusa v2 backend + admin (products, orders, proof statuses), Stripe payments.
+2. **v2:** Medusa v2 backend + admin (products, orders, proof statuses).
+   Stripe payments landed in v5 (server-side, key in Netlify env var).
 3. **v3:** Wristbands, pins, stickers, drinkware and can coolers as live categories
    using the same configurator; Vercel deployment.
 4. **Later:** Real artwork/proof backend, email sending, search, reviews, reseller accounts.

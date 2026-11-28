@@ -9,6 +9,7 @@ const NAV = [
   { href: "/admin", label: "Dashboard" },
   { href: "/admin/orders", label: "Orders" },
   { href: "/admin/products", label: "Products" },
+  { href: "/admin/delivery", label: "Delivery" },
   { href: "/admin/proofs", label: "Proofs" },
   { href: "/admin/customers", label: "Customers" },
   { href: "/admin/settings", label: "Settings" },
@@ -111,9 +112,10 @@ function AdminShellInner({ children }: { children: ReactNode }) {
       </aside>
       <div className="min-w-0 flex-1 px-4 py-6 sm:px-6">
         <p className="rounded-lg bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
-          <strong>v2 browser admin:</strong> orders, product edits and settings are
-          saved in this browser only. Real server storage, email and payments
-          come with the Medusa backend.
+          <strong>v5 browser admin:</strong> orders, product edits, delivery
+          options and settings are saved in this browser only. Stripe
+          payments run server-side (secret key in a Netlify env var, never
+          stored here). Real server storage and email come with Medusa.
         </p>
         <div className="mt-4">{children}</div>
       </div>

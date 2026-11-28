@@ -2,10 +2,13 @@
 
 import Link from "next/link";
 import { useCart } from "@/lib/cart";
-import { FREE_SHIPPING_THRESHOLD, money, shippingFor } from "@/lib/data";
+import { FREE_SHIPPING_THRESHOLD, formatShortDate, money, shippingFor } from "@/lib/data";
+import { deliveryDateFor } from "@/lib/delivery";
+import { useToday } from "@/lib/useToday";
 
 export default function CartPage() {
-  const { items, subtotal, updateQty, removeItem } = useCart();
+  const { items, subtotal, deliveryExtra, deliveryOption, updateQty, removeItem } = useCart();
+  const today = useToday();
 
   if (items.length === 0) {
     return (
@@ -22,12 +25,17 @@ export default function CartPage() {
   const shipping = shippingFor(subtotal);
   const remaining = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
   const progress = Math.min(100, Math.round((subtotal / FREE_SHIPPING_THRESHOLD) * 100));
+  const allInTotal = subtotal + deliveryExtra + shipping;
+  const deliveryArrives =
+    deliveryOption && today
+      ? deliveryDateFor({ id: deliveryOption.id, label: deliveryOption.label, days: deliveryOption.days, extraCharge: deliveryOption.extraCharge, active: true, isDefault: false }, today)
+      : null;
 
   const cartSummary = items
     .map((i) => `${i.qty} × ${i.productName} (${i.sku}) — ${i.configSummary} — ${money(i.unitPrice * i.qty)}`)
     .join("\n");
   const emailHref = `mailto:?subject=${encodeURIComponent("My BrandForge cart")}&body=${encodeURIComponent(
-    `My BrandForge Promo cart:\n\n${cartSummary}\n\nSubtotal ${money(subtotal)} · Shipping ${shipping === 0 ? "free" : money(shipping)} · Total ${money(subtotal + shipping)}\n\n(Cart saved in this browser — emailing it to yourself lets you finish on another device.)`,
+    `My BrandForge Promo cart:\n\n${cartSummary}\n\nSubtotal ${money(subtotal)} · Delivery ${deliveryOption ? `${deliveryOption.label} (${deliveryOption.days} days${deliveryExtra > 0 ? `, +${money(deliveryExtra)}` : ", free"})` : "Standard"} · Shipping ${shipping === 0 ? "free" : money(shipping)} · Total ${money(allInTotal)}\n\n(Cart saved in this browser — emailing it to yourself lets you finish on another device.)`,
   )}`;
 
   return (
@@ -61,6 +69,11 @@ export default function CartPage() {
               <p className="text-sm text-slate-600">SKU {item.sku} · {item.configSummary}</p>
               {item.logoName && <p className="text-sm text-slate-500">Logo: {item.logoName}</p>}
               <p className="text-sm text-slate-600">{money(item.unitPrice)} each</p>
+              <p className="mt-1 text-xs font-semibold text-slate-700">
+                {item.deliveryLabel
+                  ? `Delivery: ${item.deliveryLabel} — ${item.deliveryDays} days${today && item.deliveryDays ? `, arrives ${formatShortDate(deliveryDateFor({ id: item.deliveryOptionId ?? "", label: item.deliveryLabel, days: item.deliveryDays, extraCharge: item.deliveryExtra ?? 0, active: true, isDefault: false }, today))}` : ""}${item.deliveryExtra ? ` (+${money(item.deliveryExtra)})` : " (free)"}`
+                  : "Delivery: Standard (10 days) — free"}
+              </p>
               <p className="mt-1 text-xs font-semibold text-green-700">
                 Free proof before production · Delivery by your event date — confirm it at checkout
               </p>
@@ -82,15 +95,24 @@ export default function CartPage() {
 
       <div className="mt-8 ml-auto max-w-sm rounded-xl border border-slate-200 p-5">
         <div className="flex justify-between text-sm"><span>Subtotal</span><span className="font-bold">{money(subtotal)}</span></div>
+        {deliveryOption && (
+          <div className="mt-2 flex justify-between text-sm">
+            <span>
+              Delivery — {deliveryOption.label} ({deliveryOption.days} days
+              {deliveryArrives ? `, arrives ${formatShortDate(deliveryArrives)}` : ""})
+            </span>
+            <span className="font-bold">{deliveryExtra === 0 ? "Free" : money(deliveryExtra)}</span>
+          </div>
+        )}
         <div className="mt-2 flex justify-between text-sm">
           <span>Shipping</span>
           <span className="font-bold">{shipping === 0 ? "Free" : money(shipping)}</span>
         </div>
         <p className="mt-1 text-xs text-slate-500">
-          Artwork &amp; setup included ($0). Tax is calculated at checkout.
+          Artwork &amp; setup included ($0). Delivery extra is charged once per order, using the fastest delivery you picked. Tax is calculated at checkout.
         </p>
         <div className="mt-3 flex justify-between border-t border-slate-200 pt-3 text-lg font-black text-navy">
-          <span>All-in total</span><span>{money(subtotal + shipping)}</span>
+          <span>All-in total</span><span>{money(allInTotal)}</span>
         </div>
         <Link href="/checkout" className="mt-4 block rounded-lg bg-forge px-4 py-3 text-center font-bold text-white hover:bg-orange-600">
           Continue to Checkout →

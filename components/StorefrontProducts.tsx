@@ -20,6 +20,8 @@ import {
 import { useCart } from "@/lib/cart";
 import ProductCard from "./ProductCard";
 import Configurator from "./Configurator";
+import { DeliveryOptionPicker } from "./DeliveryOptions";
+import { defaultDeliveryOption, deliveryDateFor, type DeliveryOption } from "@/lib/delivery";
 import LanyardArt from "./LanyardArt";
 
 /** Managed products from the admin store (this browser). Server render = seed. */
@@ -178,17 +180,20 @@ function GenericBuyBox({ product }: { product: ManagedProduct }) {
   const today = useToday();
   const [qty, setQty] = useState(product.minQty);
   const [eventDate, setEventDate] = useState("");
+  const [deliveryOption, setDeliveryOption] = useState<DeliveryOption>(() => defaultDeliveryOption());
   const [added, setAdded] = useState(false);
   const effectiveQty = Math.max(qty, product.minQty);
   const unit = unitPriceForManaged(product, effectiveQty);
   const productsTotal = unit * effectiveQty;
   const shipping = shippingFor(productsTotal);
-  const allIn = productsTotal + shipping;
+  const deliveryExtra = deliveryOption.extraCharge;
+  const deliveryArrives = today ? deliveryDateFor(deliveryOption, today) : null;
+  const allIn = productsTotal + deliveryExtra + shipping;
   const belowMin = qty < product.minQty;
   const event = eventDate ? new Date(`${eventDate}T12:00:00`) : null;
   const orderBy = event ? orderByDate(event) : null;
   const quoteHref = `/get-a-quote?product=${encodeURIComponent(product.name)}&qty=${effectiveQty}&eventDate=${eventDate}&details=${encodeURIComponent(
-    `${product.name} (SKU ${product.sku}) · Qty ${effectiveQty} × ${money(unit)} = ${money(productsTotal)} · All-in ${money(allIn)}${event ? ` · Need by ${formatShortDate(event)}` : ""}`,
+    `${product.name} (SKU ${product.sku}) · Qty ${effectiveQty} × ${money(unit)} = ${money(productsTotal)} · Delivery ${deliveryOption.label} (${deliveryOption.days} days${deliveryExtra > 0 ? `, +${money(deliveryExtra)}` : ""}) · All-in ${money(allIn)}${event ? ` · Need by ${formatShortDate(event)}` : ""}`,
   )}`;
   return (
     <div className="max-w-2xl space-y-6">
@@ -212,7 +217,16 @@ function GenericBuyBox({ product }: { product: ManagedProduct }) {
         {belowMin && <p className="mt-2 text-sm font-semibold text-red-600">Minimum order is {product.minQty}.</p>}
       </div>
       <div>
-        <label htmlFor="gb-event-date" className="font-bold text-navy">When do you need it in hand?</label>
+        <p className="font-bold text-navy">Delivery speed</p>
+        <p className="mt-1 text-sm text-slate-600">
+          Pick how fast you need it — the date is always counted from today.
+        </p>
+        <div className="mt-2">
+          <DeliveryOptionPicker value={deliveryOption} onChange={setDeliveryOption} today={today} eventDate={event} />
+        </div>
+      </div>
+      <div>
+        <label htmlFor="gb-event-date" className="font-bold text-navy">Need it for an event on…? (optional)</label>
         <input
           id="gb-event-date"
           type="date"
@@ -238,6 +252,10 @@ function GenericBuyBox({ product }: { product: ManagedProduct }) {
         <div className="mt-2 space-y-1 text-sm">
           <div className="flex justify-between"><span>{effectiveQty} × {money(unit)} each</span><span className="font-bold">{money(productsTotal)}</span></div>
           <div className="flex justify-between"><span>Artwork &amp; setup</span><span className="font-bold">$0.00 — included</span></div>
+          <div className="flex justify-between">
+            <span>Delivery — {deliveryOption.label} ({deliveryOption.days} days{deliveryArrives ? `, arrives ${formatShortDate(deliveryArrives)}` : ""})</span>
+            <span className="font-bold">{deliveryExtra === 0 ? "Free" : money(deliveryExtra)}</span>
+          </div>
           <div className="flex justify-between"><span>Shipping</span><span className="font-bold">{shipping === 0 ? "Free" : money(shipping)}</span></div>
           <div className="flex justify-between border-t border-slate-200 pt-2 text-lg font-black text-navy"><span>All-in total</span><span>{money(allIn)}</span></div>
         </div>
@@ -251,9 +269,13 @@ function GenericBuyBox({ product }: { product: ManagedProduct }) {
               productName: product.name,
               sku: product.sku,
               colour: product.colour,
-              configSummary: `Qty ${effectiveQty} · ${product.category}${event ? ` · Need by ${formatShortDate(event)}` : ""}`,
+              configSummary: `Qty ${effectiveQty} · ${product.category} · Delivery: ${deliveryOption.label} (${deliveryOption.days} days${deliveryArrives ? `, arrives ${formatShortDate(deliveryArrives)}` : ""})${event ? ` · Need by ${formatShortDate(event)}` : ""}`,
               unitPrice: unit,
               qty: effectiveQty,
+              deliveryOptionId: deliveryOption.id,
+              deliveryLabel: deliveryOption.label,
+              deliveryDays: deliveryOption.days,
+              deliveryExtra: deliveryOption.extraCharge,
             });
             setAdded(true);
           }}
@@ -274,6 +296,20 @@ function GenericBuyBox({ product }: { product: ManagedProduct }) {
         </p>
       </div>
     </div>
+  );
+}
+
+export function DeliveryFromLine() {
+  const today = useToday();
+  const [option] = useState(() => defaultDeliveryOption());
+  if (!today) return null;
+  return (
+    <span>
+      Delivery from <strong>{formatShortDate(deliveryDateFor(option, today))}</strong> with{" "}
+      {option.label} ({option.days} days)
+      {option.extraCharge === 0 ? " — free" : ` — +${money(option.extraCharge)}`} · faster
+      options at checkout.
+    </span>
   );
 }
 
@@ -337,6 +373,9 @@ export function ProductDetail({ slug }: { slug: string }) {
             <strong>Free proof before production · Delivery by your event date.</strong>{" "}
             Pick your in-hands date in the configurator — production is 1–4
             business days after you approve your proof, plus shipping.
+          </p>
+          <p className="mt-2 text-sm text-slate-600">
+            <DeliveryFromLine />
           </p>
         </div>
         {product.status === "Active" ? (

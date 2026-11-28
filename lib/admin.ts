@@ -25,6 +25,7 @@ export const SETTINGS_KEY = "brandforge_settings";
 
 export const ORDER_STATUSES = [
   "New",
+  "Awaiting payment",
   "Proof Sent",
   "Proof Approved",
   "In Production",
@@ -42,6 +43,11 @@ export type OrderItem = {
   unitPrice: number;
   qty: number;
   logoName?: string;
+  /** Delivery option chosen for this line (v5). */
+  deliveryOptionId?: string;
+  deliveryLabel?: string;
+  deliveryDays?: number;
+  deliveryExtra?: number;
 };
 
 export type Order = {
@@ -61,6 +67,17 @@ export type Order = {
   deliveryDate?: string;
   /** Buyer asked for Net 30 / pay by PO (v4, via quote/invoice flow). */
   poRequested?: boolean;
+  /** Delivery option for the whole order (v5): fastest selected line governs. */
+  deliveryOptionId?: string;
+  deliveryLabel?: string;
+  deliveryDays?: number;
+  deliveryExtra?: number;
+  /** Actual delivery date, computed from the order date + deliveryDays (v5). */
+  deliveryArrives?: string; // ISO date
+  /** How the order is paid (v5). */
+  paymentMethod?: "pay-later" | "stripe";
+  paymentStatus?: "unpaid" | "pending" | "paid";
+  stripeSessionId?: string;
 };
 
 export const SAMPLE_ORDERS: Order[] = [
@@ -187,7 +204,12 @@ export function addOrder(order: Order) {
 }
 
 export function updateOrderStatus(ref: string, status: OrderStatus) {
-  saveOrders(loadOrders().map((o) => (o.ref === ref ? { ...o, status } : o)));
+  updateOrder(ref, { status });
+}
+
+/** Patch any fields of one order (v5: delivery option, payment status…). */
+export function updateOrder(ref: string, patch: Partial<Order>) {
+  saveOrders(loadOrders().map((o) => (o.ref === ref ? { ...o, ...patch } : o)));
 }
 
 export function moneyOf(n: number) {
@@ -497,6 +519,10 @@ export type StoreSettings = {
   contactEmail: string;
   freeShippingThreshold: number;
   supportNote: string;
+  /** Stripe publishable key (pk_test_ / pk_live_) — public by design, safe to store. */
+  stripePublishableKey: string;
+  /** Label only: Test or Live. The real mode comes from which secret key is in the Netlify env var. */
+  stripeMode: "test" | "live";
 };
 
 export const DEFAULT_SETTINGS: StoreSettings = {
@@ -505,6 +531,8 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   freeShippingThreshold: 99,
   supportNote:
     "Phone, email and chat with people who know promo products. Proofs are free and sent within 2–4 business hours.",
+  stripePublishableKey: "",
+  stripeMode: "test",
 };
 
 export function loadSettings(): StoreSettings {

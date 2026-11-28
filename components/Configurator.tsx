@@ -18,6 +18,8 @@ import {
 import { useToday } from "@/lib/useToday";
 import { useCart } from "@/lib/cart";
 import { unitPriceForManaged, type ManagedProduct } from "@/lib/admin";
+import { defaultDeliveryOption, deliveryDateFor, type DeliveryOption } from "@/lib/delivery";
+import { DeliveryOptionPicker } from "./DeliveryOptions";
 import LanyardArt from "./LanyardArt";
 
 const STEPS = [
@@ -67,6 +69,7 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
   const [logoUrl, setLogoUrl] = useState("");
   const [logoWarning, setLogoWarning] = useState("");
   const [eventDate, setEventDate] = useState("");
+  const [deliveryOption, setDeliveryOption] = useState<DeliveryOption>(() => defaultDeliveryOption());
   const [added, setAdded] = useState(false);
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -77,7 +80,11 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
   const unitPrice = baseUnit + width.add + attachment.add;
   const productsTotal = unitPrice * effectiveQty;
   const shipping = productsTotal >= FREE_SHIPPING_THRESHOLD ? 0 : FLAT_SHIPPING;
-  const allInTotal = productsTotal + shipping;
+  // v5: the chosen delivery speed's extra charge (once per order at
+  // checkout — the fastest line governs when several items differ).
+  const deliveryExtra = deliveryOption.extraCharge;
+  const deliveryArrives = today ? deliveryDateFor(deliveryOption, today) : null;
+  const allInTotal = productsTotal + deliveryExtra + shipping;
   const belowMin = qty < effective.minQty;
 
   const tiers = [...effective.tiers].sort((a, b) => a.qty - b.qty);
@@ -99,17 +106,19 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
       `${customText ? ` · Text: "${customText}"` : ""}` +
       `${logoName ? ` · Logo: ${logoName}` : " · Logo: to be uploaded"}` +
       ` · Qty ${effectiveQty} × ${money(unitPrice)} = ${money(productsTotal)}` +
-      ` · All-in total ${money(allInTotal)} (incl. shipping ${shipping === 0 ? "free" : money(shipping)})` +
+      ` · Delivery: ${deliveryOption.label} (${deliveryOption.days} days${deliveryArrives ? `, arrives ${formatShortDate(deliveryArrives)}` : ""}${deliveryExtra > 0 ? `, +${money(deliveryExtra)}` : ", free"})` +
+      ` · All-in total ${money(allInTotal)} (incl. delivery ${deliveryExtra === 0 ? "free" : money(deliveryExtra)} + shipping ${shipping === 0 ? "free" : money(shipping)})` +
       `${event ? ` · Need by ${formatShortDate(event)}` : ""}`,
-    [product, length, width, attachment, bandColour, imprintColour, printLocation, customText, logoName, effectiveQty, unitPrice, productsTotal, allInTotal, shipping, event],
+    [product, length, width, attachment, bandColour, imprintColour, printLocation, customText, logoName, effectiveQty, unitPrice, productsTotal, deliveryOption, deliveryArrives, deliveryExtra, allInTotal, shipping, event],
   );
 
   const configSummary = useMemo(
     () =>
       `${length} · ${width.label} · ${attachment.label} · Band: ${bandColour.name} · Imprint: ${imprintColour} · ${printLocation}` +
       `${customText ? ` · Text: "${customText}"` : ""}` +
+      ` · Delivery: ${deliveryOption.label} (${deliveryOption.days} days${deliveryArrives ? `, arrives ${formatShortDate(deliveryArrives)}` : ""})` +
       `${event ? ` · Need by ${formatShortDate(event)}` : ""}`,
-    [length, width, attachment, bandColour, imprintColour, printLocation, customText, event],
+    [length, width, attachment, bandColour, imprintColour, printLocation, customText, deliveryOption, deliveryArrives, event],
   );
 
   const quoteHref = `/get-a-quote?product=${encodeURIComponent(product.name)}&qty=${effectiveQty}&eventDate=${eventDate}&details=${encodeURIComponent(designSummary)}`;
@@ -175,6 +184,10 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
       unitPrice,
       qty: effectiveQty,
       logoName: logoName || undefined,
+      deliveryOptionId: deliveryOption.id,
+      deliveryLabel: deliveryOption.label,
+      deliveryDays: deliveryOption.days,
+      deliveryExtra: deliveryOption.extraCharge,
     });
     setAdded(true);
   }
@@ -194,6 +207,13 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
           <span className="font-bold">$0.00 — included</span>
         </div>
         <div className="flex justify-between">
+          <span>
+            Delivery — {deliveryOption.label} ({deliveryOption.days} days
+            {deliveryArrives ? `, arrives ${formatShortDate(deliveryArrives)}` : ""})
+          </span>
+          <span className="font-bold">{deliveryExtra === 0 ? "Free" : money(deliveryExtra)}</span>
+        </div>
+        <div className="flex justify-between">
           <span>Shipping {shipping === 0 ? "(free over $99)" : ""}</span>
           <span className="font-bold">{shipping === 0 ? "Free" : money(shipping)}</span>
         </div>
@@ -203,8 +223,9 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
         </div>
       </div>
       <p className="mt-1 text-xs text-slate-500">
-        Tax is calculated at checkout. No hidden fees — this is the total
-        before any rush upgrade (rush is quoted, never added silently).
+        Tax is calculated at checkout. No hidden fees — the delivery extra
+        charge above is the only speed charge, and it is set by the store
+        admin (see Step 6).
       </p>
       <button
         type="button"
@@ -462,9 +483,21 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
           </div>
 
           <div>
-            <p className="font-bold text-navy">Step 6 — Delivery date</p>
-            <label htmlFor="event-date" className="mt-2 block text-sm font-semibold text-slate-700">
-              When do you need it in hand? (event date)
+            <p className="font-bold text-navy">Step 6 — Delivery speed</p>
+            <p className="mt-1 text-sm text-slate-600">
+              Pick how fast you need it. The delivery date is always counted
+              from today — faster delivery costs extra, set by the store.
+            </p>
+            <div className="mt-3">
+              <DeliveryOptionPicker
+                value={deliveryOption}
+                onChange={setDeliveryOption}
+                today={today}
+                eventDate={event}
+              />
+            </div>
+            <label htmlFor="event-date" className="mt-4 block text-sm font-semibold text-slate-700">
+              Need it for an event on…? (optional)
             </label>
             <input
               id="event-date"
@@ -482,14 +515,11 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
                 you approve your proof, plus shipping.
               </p>
             )}
-            {event && eventTooSoon && (
+            {event && !eventTooSoon && deliveryArrives && deliveryArrives > new Date(event.toDateString()) && (
               <p className="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-                <strong>{formatShortDate(event)}</strong> is very soon for
-                standard production.{" "}
-                <Link href={quoteHref} className="font-bold underline">
-                  Request rush in a quote
-                </Link>{" "}
-                — rush pricing is quoted per order, never added silently.
+                <strong>{deliveryOption.label} delivery arrives {formatShortDate(deliveryArrives)}</strong>,
+                after your event on {formatShortDate(event)} — pick a faster
+                delivery option above.
               </p>
             )}
             {!event && (

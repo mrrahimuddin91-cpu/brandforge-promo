@@ -7,10 +7,12 @@ import {
   loadOrders,
   moneyOf,
   ordersAreSamples,
+  updateOrder,
   updateOrderStatus,
   type Order,
   type OrderStatus,
 } from "@/lib/admin";
+import { deliveryDateFor, loadDeliveryOptions } from "@/lib/delivery";
 
 export default function AdminOrders() {
   const [orders, setOrders] = useState<Order[]>(() => loadOrders());
@@ -26,6 +28,23 @@ export default function AdminOrders() {
 
   function changeStatus(ref: string, status: OrderStatus) {
     updateOrderStatus(ref, status);
+    refresh();
+  }
+
+  /** Change the delivery option on an order (v5): recomputes the arrival
+   * date from the order date + days, the extra charge, and the total. */
+  function changeDelivery(order: Order, optionId: string) {
+    const option = loadDeliveryOptions().find((o) => o.id === optionId);
+    if (!option) return;
+    const arrives = deliveryDateFor(option, new Date(order.date));
+    updateOrder(order.ref, {
+      deliveryOptionId: option.id,
+      deliveryLabel: option.label,
+      deliveryDays: option.days,
+      deliveryExtra: option.extraCharge,
+      deliveryArrives: arrives.toISOString(),
+      total: order.subtotal + order.shipping + option.extraCharge,
+    });
     refresh();
   }
 
@@ -53,13 +72,15 @@ export default function AdminOrders() {
       </div>
 
       <div className="mt-6 overflow-x-auto rounded-xl border border-slate-200 bg-white">
-        <table className="w-full min-w-[720px] text-left text-sm">
+        <table className="w-full min-w-[880px] text-left text-sm">
           <thead>
             <tr className="bg-slate-50">
               <th className="px-4 py-3">Order</th>
               <th className="px-4 py-3">Date</th>
               <th className="px-4 py-3">Customer</th>
               <th className="px-4 py-3">Items</th>
+              <th className="px-4 py-3">Delivery</th>
+              <th className="px-4 py-3">Payment</th>
               <th className="px-4 py-3">Total</th>
               <th className="px-4 py-3">Status</th>
             </tr>
@@ -78,12 +99,26 @@ export default function AdminOrders() {
                 <td className="px-4 py-3">{new Date(o.date).toLocaleDateString()}</td>
                 <td className="px-4 py-3">{o.name}<br /><span className="text-slate-500">{o.email}</span></td>
                 <td className="px-4 py-3">{o.items.reduce((s, i) => s + i.qty, 0)} pcs</td>
+                <td className="px-4 py-3">
+                  {o.deliveryLabel ? (
+                    <>{o.deliveryLabel} · {o.deliveryDays}d{o.deliveryArrives ? <><br /><span className="text-slate-500">Arrives {new Date(o.deliveryArrives).toLocaleDateString()}</span></> : null}</>
+                  ) : (
+                    <span className="text-slate-500">Standard</span>
+                  )}
+                </td>
+                <td className="px-4 py-3">
+                  {o.paymentMethod === "stripe" ? (
+                    <>Stripe<br /><span className={`font-bold ${o.paymentStatus === "paid" ? "text-green-700" : "text-amber-700"}`}>{o.paymentStatus === "paid" ? "Paid" : o.paymentStatus === "pending" ? "Awaiting payment" : "Unpaid"}</span></>
+                  ) : (
+                    "Pay Later"
+                  )}
+                </td>
                 <td className="px-4 py-3 font-bold">{moneyOf(o.total)}</td>
                 <td className="px-4 py-3">{o.status}</td>
               </tr>
             ))}
             {orders.length === 0 && (
-              <tr><td colSpan={6} className="px-4 py-6 text-center text-slate-500">No orders yet — place an order through checkout and it will appear here.</td></tr>
+              <tr><td colSpan={8} className="px-4 py-6 text-center text-slate-500">No orders yet — place an order through checkout and it will appear here.</td></tr>
             )}
           </tbody>
         </table>
@@ -113,8 +148,49 @@ export default function AdminOrders() {
           </div>
           <div className="mt-3 space-y-1 text-sm">
             <div className="flex justify-between"><span>Subtotal</span><span className="font-bold">{moneyOf(selected.subtotal)}</span></div>
+            {selected.deliveryLabel && (
+              <div className="flex justify-between">
+                <span>
+                  Delivery — {selected.deliveryLabel} ({selected.deliveryDays} days
+                  {selected.deliveryArrives ? `, arrives ${new Date(selected.deliveryArrives).toLocaleDateString()}` : ""})
+                </span>
+                <span className="font-bold">{(selected.deliveryExtra ?? 0) === 0 ? "Free" : moneyOf(selected.deliveryExtra ?? 0)}</span>
+              </div>
+            )}
             <div className="flex justify-between"><span>Shipping</span><span className="font-bold">{selected.shipping === 0 ? "Free" : moneyOf(selected.shipping)}</span></div>
             <div className="flex justify-between text-base font-black text-navy"><span>Total</span><span>{moneyOf(selected.total)}</span></div>
+          </div>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="order-delivery" className="font-bold text-navy">Delivery option</label>
+              <select
+                id="order-delivery"
+                value={selected.deliveryOptionId ?? "standard-10"}
+                onChange={(e) => changeDelivery(selected, e.target.value)}
+                className="ml-3 rounded-lg border border-slate-300 px-3 py-2"
+              >
+                {loadDeliveryOptions().map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.label} — {o.days} days {o.extraCharge === 0 ? "(free)" : `(+${moneyOf(o.extraCharge)})`}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-2 text-xs text-slate-500">
+                Changing this recomputes the arrival date (order date + days), the extra charge and the total.
+              </p>
+            </div>
+            <div className="text-sm">
+              <p className="font-bold text-navy">Payment</p>
+              <p className="mt-1 text-slate-700">
+                {selected.paymentMethod === "stripe"
+                  ? `Stripe — ${selected.paymentStatus === "paid" ? "Paid ✓" : selected.paymentStatus === "pending" ? "Awaiting payment" : "Unpaid"}${selected.stripeSessionId ? ` · Session ${selected.stripeSessionId}` : ""}`
+                  : "See Design, Pay Later — no payment taken yet."}
+                {selected.poRequested ? " · Net 30 / PO requested." : ""}
+              </p>
+              {selected.deliveryDate && (
+                <p className="mt-1 text-slate-700">Event / in-hands date: {selected.deliveryDate}</p>
+              )}
+            </div>
           </div>
           <div className="mt-5">
             <label htmlFor="order-status" className="font-bold text-navy">Status</label>
