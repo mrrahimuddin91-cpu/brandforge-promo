@@ -22,7 +22,6 @@ import ProductCard from "./ProductCard";
 import Configurator from "./Configurator";
 import { DeliveryOptionPicker } from "./DeliveryOptions";
 import { defaultDeliveryOption, deliveryDateFor, type DeliveryOption } from "@/lib/delivery";
-import LanyardArt from "./LanyardArt";
 
 /** Managed products from the admin store (this browser). Server render = seed. */
 export function useManagedProducts(): ManagedProduct[] {
@@ -348,14 +347,18 @@ export function ProductDetail({ slug }: { slug: string }) {
         <Link href="/" className="hover:text-forge">Home</Link> ·{" "}
         <Link href={backHref} className="hover:text-forge">{backLabel}</Link> · {product.name}
       </p>
-      {/* v6: the product page top starts clean — title, price, reviews.
+      {/* v6/v6.2: the product page top starts clean — title, price, reviews.
           The green "Free proof before production · Delivery by your event
           date" banner, the "Delivery from …" line and the "In stock — made
           to order" badge that used to sit here were removed at the owner's
-          request. That information is not lost: the free-proof promise is
-          in the blue box under the description and under the Add to Cart
+          request, and in v6.2 the product image + intro block (image,
+          description, Best for, features, blue free-proof box) was removed
+          from the top too. That information is not lost: the description,
+          Best for and features live in "About this product" below the
+          configurator, the free-proof promise is under the Add to Cart
           CTA, delivery speeds are picked in Configurator Step 6 and shown
-          in cart/checkout, and availability is a line in Details & specs. */}
+          in cart/checkout, availability is a line in Details & specs, and
+          the configurator's live preview is the product visual. */}
       <div className="mt-4">
         <div>
           <h1 className="text-3xl font-black text-navy sm:text-4xl">{product.name}</h1>
@@ -377,36 +380,11 @@ export function ProductDetail({ slug }: { slug: string }) {
         </div>
       </div>
 
-      {/* Product image + intro */}
-      <div className="mt-6 grid gap-8 lg:grid-cols-2">
-        <div>
-          {product.imageDataUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={product.imageDataUrl} alt={product.name} className="h-72 w-full rounded-xl border border-slate-200 object-cover" />
-          ) : (
-            <LanyardArt colour={product.colour} label={product.name} className="h-72 w-full rounded-xl border border-slate-200" />
-          )}
-        </div>
-        <div>
-          <p className="max-w-3xl text-lg text-slate-700">{product.description}</p>
-          {product.bestFor.length > 0 && (
-            <p className="mt-2 text-sm text-slate-600">Best for: {product.bestFor.join(" · ")}</p>
-          )}
-          {product.features.length > 0 && (
-            <ul className="mt-4 list-disc space-y-1 pl-5 text-slate-700">
-              {product.features.map((f) => (
-                <li key={f}>{f}</li>
-              ))}
-            </ul>
-          )}
-          <div className="mt-4 rounded-xl bg-sky-50 p-4 text-sm text-sky-900">
-            <strong>Free digital proof.</strong> Every order includes a proof before
-            production. Choose “See Design, Pay Later” at checkout and you pay
-            only after you approve it.
-          </div>
-        </div>
-      </div>
-
+      {/* v6.2: no image + intro block at the top — the page goes straight
+          from title / price / reviews to the configurator. The
+          description, Best for and features moved to "About this product"
+          below the configurator; the configurator's live preview is the
+          product visual. */}
       {/* Configurator / buy box (full width — it has its own sticky preview). */}
       <div className="mt-10">
         {product.status === "Active" ? (
@@ -442,6 +420,25 @@ export function ProductDetail({ slug }: { slug: string }) {
           </tbody>
         </table>
       </div>
+
+      {/* v6.2: About this product — the description, Best for and features
+          that used to sit at the top of the page, moved below the
+          configurator and tier pricing. No blue free-proof box here — the
+          configurator already shows that promise under Add to Cart. */}
+      <section className="mt-12">
+        <h2 className="text-xl font-black text-navy">About this product</h2>
+        <p className="mt-3 max-w-3xl text-lg text-slate-700">{product.description}</p>
+        {product.bestFor.length > 0 && (
+          <p className="mt-2 text-sm text-slate-600">Best for: {product.bestFor.join(" · ")}</p>
+        )}
+        {product.features.length > 0 && (
+          <ul className="mt-4 list-disc space-y-1 pl-5 text-slate-700">
+            {product.features.map((f) => (
+              <li key={f}>{f}</li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       {/* Accordions: details, decoration, production, reviews, FAQs. */}
       <div className="mt-12 space-y-4">
