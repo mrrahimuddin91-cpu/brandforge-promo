@@ -7,6 +7,7 @@
 import {
   ATTACHMENTS,
   BAND_COLOURS,
+  CATALOG_PRODUCTS,
   LANYARDS,
   LENGTHS,
   money,
@@ -283,13 +284,18 @@ export const PRODUCTS_V3_MIGRATED_KEY = "brandforge_products_v3_migrated";
 
 export const PRODUCT_CATEGORIES = [
   "Lanyards",
-  "Wristbands",
-  "Lapel Pins",
-  "Stickers",
-  "Apparel",
+  "Corporate Gift",
+  "Pins",
   "Drinkware",
-  "Can Coolers",
-  "Corporate Gifts",
+  "Bags",
+  "Flag & Banner",
+  "Lanyard & Card",
+  "Apparel",
+  "Electronics",
+  "Notebooks",
+  "Towel",
+  "Wristbands",
+  "Stationery",
 ] as const;
 export type ProductCategory = (typeof PRODUCT_CATEGORIES)[number];
 
@@ -299,13 +305,18 @@ export type ProductStatus = (typeof PRODUCT_STATUSES)[number];
 export function categorySlug(category: string): string {
   const map: Record<string, string> = {
     Lanyards: "lanyards",
-    Wristbands: "wristbands",
-    "Lapel Pins": "pins",
-    Stickers: "stickers",
-    Apparel: "apparel",
+    "Corporate Gift": "corporate-gift",
+    Pins: "pin",
     Drinkware: "drinkware",
-    "Can Coolers": "can-coolers",
-    "Corporate Gifts": "corporate-gifts",
+    Bags: "bag",
+    "Flag & Banner": "flag-banner",
+    "Lanyard & Card": "lanyard-card",
+    Apparel: "apparel",
+    Electronics: "electronics",
+    Notebooks: "notebooks",
+    Towel: "towel",
+    Wristbands: "wristband",
+    Stationery: "stationery",
   };
   return map[category] ?? slugify(category);
 }
@@ -349,7 +360,7 @@ export function productUrl(p: ManagedProduct): string {
 }
 
 export function seedManagedProducts(): ManagedProduct[] {
-  return LANYARDS.map((p, i) => {
+  const lanyards = LANYARDS.map((p, i) => {
     const tiers = [...p.tiers].sort((a, b) => a.qty - b.qty);
     return {
       ...p,
@@ -382,6 +393,42 @@ export function seedManagedProducts(): ManagedProduct[] {
       imageDataUrl: "",
     };
   });
+  // v8: the full catalogue (80 products, 12 categories). Non-lanyards use
+  // the generic buy box, so they carry no lanyard configurator options
+  // (lengths / widths / colours / attachments are empty — the product edit
+  // form only requires those for Lanyards).
+  const catalog = CATALOG_PRODUCTS.map((p, i) => {
+    const tiers = [...p.tiers].sort((a, b) => a.qty - b.qty);
+    return {
+      ...p,
+      tiers,
+      id: p.slug,
+      category: p.category as ProductCategory,
+      status: "Active" as ProductStatus,
+      featured: false,
+      sortOrder: 100 + i + 1,
+      shortDescription: p.description,
+      compareAtPrice: null,
+      lengths: [] as string[],
+      widths: [] as string[],
+      colours: [] as string[],
+      attachments: [] as string[],
+      features: [...p.bestFor.map((b) => `Great for ${b.toLowerCase()}`), "Free digital proof included", "Made to order — shipped fast"],
+      specifications: [
+        { key: "Material", value: p.material },
+        { key: "Print method", value: p.printMethod },
+        { key: "Minimum quantity", value: String(p.minQty) },
+      ],
+      metaTitle: `${p.name} — BrandForge Promo`,
+      metaDescription: `${p.description} From ${money(p.fromPrice)} each, minimum ${p.minQty}.`,
+      metaKeywords: `custom ${p.shortName.toLowerCase()}, personalised ${p.shortName.toLowerCase()}, logo ${p.shortName.toLowerCase()}, bulk ${p.shortName.toLowerCase()}`,
+      ogTitle: `${p.name} — BrandForge Promo`,
+      ogDescription: p.description,
+      badge: "",
+      imageDataUrl: "",
+    };
+  });
+  return [...lanyards, ...catalog];
 }
 
 export function blankManagedProduct(): ManagedProduct {
@@ -449,7 +496,20 @@ function migrateV2Overrides(products: ManagedProduct[]): ManagedProduct[] {
 export function loadManagedProducts(): ManagedProduct[] {
   if (typeof window === "undefined") return seedManagedProducts();
   const stored = readJson<ManagedProduct[]>(PRODUCTS_V3_KEY);
-  if (stored && Array.isArray(stored) && stored.length > 0) return stored;
+  if (stored && Array.isArray(stored) && stored.length > 0) {
+    // v8: browsers that seeded before the full catalogue existed only have
+    // the 8 lanyards stored — merge in any seeded products that are missing
+    // (preserving the admin's edits to the ones they already have). A
+    // product the admin deliberately deleted will reappear once, on this
+    // upgrade; deleting it again after that keeps it deleted.
+    const seeded = seedManagedProducts();
+    const have = new Set(stored.map((p) => p.slug));
+    const missing = seeded.filter((p) => !have.has(p.slug));
+    if (missing.length === 0) return stored;
+    const merged = [...stored, ...missing];
+    writeJson(PRODUCTS_V3_KEY, merged);
+    return merged;
+  }
   const seeded = migrateV2Overrides(seedManagedProducts());
   writeJson(PRODUCTS_V3_KEY, seeded);
   return seeded;

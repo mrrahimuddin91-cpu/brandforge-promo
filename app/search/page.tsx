@@ -43,8 +43,8 @@ function SearchResults() {
       {q && results.length === 0 && (
         <div className="mt-8 rounded-xl border border-slate-200 p-6">
           <p className="text-slate-700">
-            No live product matches “{q}” yet. Lanyards are live now; wristbands,
-            pins, stickers, apparel and drinkware are coming next.
+            No live product matches “{q}” yet. 88 products across 13 categories
+            are live now — try a different word, or browse the categories on the homepage.
           </p>
           <p className="mt-2 text-slate-600">
             Try “lanyard”, “woven” or “reflective” — or{" "}

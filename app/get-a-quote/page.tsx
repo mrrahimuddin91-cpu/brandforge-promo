@@ -57,7 +57,7 @@ function QuoteForm() {
         <div>
           <label htmlFor="product" className="font-bold text-navy">Product *</label>
           <select id="product" value={product} onChange={(e) => setProduct(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2">
-            {["Lanyards", "Wristbands", "Lapel Pins", "Stickers", "Apparel", "Drinkware", "Can Coolers", "Corporate Gifts", "Something else"].map((p) => (
+            {["Lanyards", "Corporate Gifts", "Pins", "Drinkware", "Bags", "Flags & Banners", "Lanyard & Card", "Apparel", "Electronics", "Notebooks", "Towels", "Wristbands", "Stationery", "Something else"].map((p) => (
               <option key={p} value={p}>{p}</option>
             ))}
           </select>

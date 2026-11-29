@@ -155,16 +155,12 @@ export default function Home() {
           {SHOP_CATEGORIES.map((c) => (
             <Link
               key={c.slug}
-              href={c.live ? "/lanyards" : `/shop/${c.slug}`}
+              href={c.slug === "lanyards" ? "/lanyards" : `/shop/${c.slug}`}
               className="rounded-xl border border-slate-200 p-5 transition hover:border-forge hover:shadow-md"
             >
               <div className="flex items-center justify-between">
                 <h3 className="font-bold text-navy">{c.name}</h3>
-                {c.live ? (
-                  <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-700">Live</span>
-                ) : (
-                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-700">Coming soon</span>
-                )}
+                <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-700">Live</span>
               </div>
               <p className="mt-1 text-sm font-semibold text-slate-500">{c.tagline}</p>
               <p className="mt-2 text-sm text-slate-600">{c.description}</p>

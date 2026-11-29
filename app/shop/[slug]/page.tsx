@@ -3,7 +3,7 @@ import { SHOP_CATEGORIES } from "@/lib/data";
 import { ShopCategoryGrid } from "@/components/StorefrontProducts";
 
 export function generateStaticParams() {
-  return SHOP_CATEGORIES.filter((c) => !c.live).map((c) => ({ slug: c.slug }));
+  return SHOP_CATEGORIES.map((c) => ({ slug: c.slug }));
 }
 
 export async function generateMetadata({ params }: PageProps<"/shop/[slug]">) {
@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: PageProps<"/shop/[slug]">) {
 export default async function ShopCategoryPage({ params }: PageProps<"/shop/[slug]">) {
   const { slug } = await params;
   const cat = SHOP_CATEGORIES.find((c) => c.slug === slug);
-  if (!cat || cat.live) notFound();
+  if (!cat) notFound();
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-14">

@@ -169,12 +169,16 @@ export default function ProductForm({
 
   function save() {
     const errs = validateManagedProduct(p, all);
-    // v6: a product needs at least one option in each configurator group.
+    // v6: a lanyard needs at least one option in each configurator group.
+    // v8: non-lanyard products use the generic buy box and carry no
+    // lanyard options, so this check only applies to Lanyards.
     const optionErrs: string[] = [];
-    if (p.lengths.length < 1) optionErrs.push("Pick at least one length for this product.");
-    if (p.widths.length < 1) optionErrs.push("Pick at least one width for this product.");
-    if (p.attachments.length < 1) optionErrs.push("Pick at least one attachment for this product.");
-    if (p.colours.length < 1) optionErrs.push("Pick at least one band colour for this product.");
+    if (p.category === "Lanyards") {
+      if (p.lengths.length < 1) optionErrs.push("Pick at least one length for this product.");
+      if (p.widths.length < 1) optionErrs.push("Pick at least one width for this product.");
+      if (p.attachments.length < 1) optionErrs.push("Pick at least one attachment for this product.");
+      if (p.colours.length < 1) optionErrs.push("Pick at least one band colour for this product.");
+    }
     if (optionErrs.length) {
       setErrors([...errs, ...optionErrs]);
       return;
@@ -338,24 +342,28 @@ export default function ProductForm({
             <input value={p.printMethod} onChange={(e) => set("printMethod", e.target.value)} placeholder="e.g. Screen printing" className={inputCls} />
           </label>
         </div>
-        <p className="mt-1 text-sm text-slate-600">
-          Configurator options for this product — tick the options this
-          product offers (at least one in each group). <strong>New options
-          you add in Admin → Options appear here, unticked — tick them to
-          offer them on this product</strong>, then save the product. A
-          product with no selection saved yet offers every active option.
-          Manage the master lists (add / edit / delete, price add-ons) in{" "}
-          <a href="/admin/options" className="font-bold text-forge underline">
-            Admin → Options
-          </a>
-          .
-        </p>
-        <div className="mt-4 space-y-4">
-          <ToggleList label="Lengths" options={optionItems("lengths")} selected={p.lengths} onChange={(v) => set("lengths", v)} minOne />
-          <ToggleList label="Widths" options={optionItems("widths")} selected={p.widths} onChange={(v) => set("widths", v)} minOne />
-          <ToggleList label="Attachments" options={optionItems("attachments")} selected={p.attachments} onChange={(v) => set("attachments", v)} minOne />
-          <ToggleList label="Band colours" options={optionItems("bandColours")} selected={p.colours} onChange={(v) => set("colours", v)} minOne />
-        </div>
+        {p.category === "Lanyards" && (
+          <>
+            <p className="mt-1 text-sm text-slate-600">
+              Configurator options for this product — tick the options this
+              product offers (at least one in each group). <strong>New options
+              you add in Admin → Options appear here, unticked — tick them to
+              offer them on this product</strong>, then save the product. A
+              product with no selection saved yet offers every active option.
+              Manage the master lists (add / edit / delete, price add-ons) in{" "}
+              <a href="/admin/options" className="font-bold text-forge underline">
+                Admin → Options
+              </a>
+              .
+            </p>
+            <div className="mt-4 space-y-4">
+              <ToggleList label="Lengths" options={optionItems("lengths")} selected={p.lengths} onChange={(v) => set("lengths", v)} minOne />
+              <ToggleList label="Widths" options={optionItems("widths")} selected={p.widths} onChange={(v) => set("widths", v)} minOne />
+              <ToggleList label="Attachments" options={optionItems("attachments")} selected={p.attachments} onChange={(v) => set("attachments", v)} minOne />
+              <ToggleList label="Band colours" options={optionItems("bandColours")} selected={p.colours} onChange={(v) => set("colours", v)} minOne />
+            </div>
+          </>
+        )}
         <p className={`${labelCls} mt-4`}>Specifications (key / value)</p>
         <div className="mt-2 space-y-2">
           {p.specifications.map((s, i) => (

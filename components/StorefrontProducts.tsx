@@ -13,6 +13,7 @@ import {
 } from "@/lib/data";
 import { useToday } from "@/lib/useToday";
 import {
+  categorySlug,
   loadManagedProducts,
   unitPriceForManaged,
   type ManagedProduct,
@@ -151,6 +152,18 @@ export function ShopCategoryGrid({ slug }: { slug: string }) {
   return (
     <div>
       <p className="mt-3 max-w-3xl text-lg text-slate-600">{cat.description}</p>
+      {/* v8: "Lanyard" in this category is the existing lanyard range — link
+          to it instead of duplicating the 8 lanyard products here. */}
+      {slug === "lanyard-card" && (
+        <div className="mt-6">
+          <Link href="/lanyards" className="block rounded-xl border border-slate-200 p-5 transition hover:border-forge hover:shadow-md">
+            <h3 className="font-bold text-navy">Lanyards →</h3>
+            <p className="mt-1 text-sm text-slate-600">
+              Browse the 8 live lanyard styles — dye sublimation, polyester, nylon, woven and more, from $0.26 at 1,000+.
+            </p>
+          </Link>
+        </div>
+      )}
       <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {list.map((p) => (
           <ProductCard key={p.id} product={p} />
@@ -161,17 +174,7 @@ export function ShopCategoryGrid({ slug }: { slug: string }) {
 }
 
 function productCategorySlug(p: ManagedProduct): string {
-  const map: Record<string, string> = {
-    Lanyards: "lanyards",
-    Wristbands: "wristbands",
-    "Lapel Pins": "pins",
-    Stickers: "stickers",
-    Apparel: "apparel",
-    Drinkware: "drinkware",
-    "Can Coolers": "can-coolers",
-    "Corporate Gifts": "corporate-gifts",
-  };
-  return map[p.category] ?? p.category.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  return categorySlug(p.category);
 }
 
 function GenericBuyBox({ product }: { product: ManagedProduct }) {

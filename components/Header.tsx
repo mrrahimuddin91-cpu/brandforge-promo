@@ -8,11 +8,12 @@ import { USE_CASES } from "@/lib/data";
 
 const NAV = [
   { href: "/lanyards", label: "Lanyards" },
-  { href: "/shop/wristbands", label: "Wristbands" },
-  { href: "/shop/pins", label: "Pins" },
-  { href: "/shop/stickers", label: "Stickers" },
+  { href: "/shop/wristband", label: "Wristbands" },
+  { href: "/shop/pin", label: "Pins" },
   { href: "/shop/apparel", label: "Apparel" },
   { href: "/shop/drinkware", label: "Drinkware" },
+  { href: "/shop/corporate-gift", label: "Corporate Gifts" },
+  { href: "/shop/bag", label: "Bags" },
   { href: "/get-a-quote", label: "Get a Quote" },
 ];
 

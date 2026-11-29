@@ -21,11 +21,13 @@ export default function Footer() {
           <p className="font-bold text-white">Shop</p>
           <ul className="mt-3 space-y-2 text-sm">
             <li><Link href="/lanyards" className="hover:text-white">Lanyards</Link></li>
-            <li><Link href="/shop/wristbands" className="hover:text-white">Wristbands</Link></li>
-            <li><Link href="/shop/pins" className="hover:text-white">Lapel Pins</Link></li>
-            <li><Link href="/shop/stickers" className="hover:text-white">Stickers</Link></li>
+            <li><Link href="/shop/wristband" className="hover:text-white">Wristbands</Link></li>
+            <li><Link href="/shop/pin" className="hover:text-white">Pins</Link></li>
+            <li><Link href="/shop/stationery" className="hover:text-white">Stationery</Link></li>
             <li><Link href="/shop/apparel" className="hover:text-white">Apparel</Link></li>
             <li><Link href="/shop/drinkware" className="hover:text-white">Drinkware</Link></li>
+            <li><Link href="/shop/corporate-gift" className="hover:text-white">Corporate Gifts</Link></li>
+            <li><Link href="/shop/bag" className="hover:text-white">Bags</Link></li>
           </ul>
         </div>
         <div>
