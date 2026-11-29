@@ -78,6 +78,8 @@ export type Order = {
   paymentMethod?: "pay-later" | "stripe";
   paymentStatus?: "unpaid" | "pending" | "paid";
   stripeSessionId?: string;
+  /** Admin note about payment, e.g. "Marked paid manually" (v6.3). */
+  paymentNote?: string;
 };
 
 export const SAMPLE_ORDERS: Order[] = [

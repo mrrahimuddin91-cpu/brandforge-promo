@@ -37,6 +37,8 @@ export async function POST(req: Request) {
     delivery?: { label: string; days: number; extraCharge: number };
     email?: string;
     orderRef?: string;
+    /** True when this checkout comes from a /pay/<ref> payment link (v6.3). */
+    payLink?: boolean;
   };
   try {
     body = (await req.json()) as typeof body;
@@ -78,8 +80,16 @@ export async function POST(req: Request) {
     if (!(qty >= 1) || qty > 100000) {
       return NextResponse.json({ error: `Invalid quantity for ${product.name}.` }, { status: 400 });
     }
-    // Server-side price: tier price for this qty; client price must be
-    // within the width/attachment add-on range ($0.00–$maxAddOn) above it.
+    if (qty < product.minQty) {
+      return NextResponse.json(
+        { error: `Minimum order for ${product.name} is ${product.minQty}.` },
+        { status: 400 },
+      );
+    }
+    // Server-side price: tier price for this qty, re-derived from the
+    // catalogue — the client-sent unit price is NOT trusted. It may only
+    // add a width/attachment add-on on top of the tier price ($0.00–
+    // $maxAddOn); anything outside that range is a tampered request.
     const baseUnit = unitPriceForManaged(product, qty);
     const clientUnit = Number(item.unitPrice);
     if (!Number.isFinite(clientUnit) || clientUnit < baseUnit - 0.001 || clientUnit > baseUnit + maxAddOn + 0.001) {
@@ -88,12 +98,13 @@ export async function POST(req: Request) {
         { status: 400 },
       );
     }
-    productsSubtotal += clientUnit * qty;
+    const unitPrice = baseUnit + Math.min(Math.max(clientUnit - baseUnit, 0), maxAddOn);
+    productsSubtotal += unitPrice * qty;
     lineItems.push({
       quantity: qty,
       price_data: {
         currency: "usd",
-        unit_amount: Math.round(clientUnit * 100),
+        unit_amount: Math.round(unitPrice * 100),
         product_data: {
           name: product.name,
           description: `SKU ${product.sku} — custom ${product.category.toLowerCase()} (BrandForge Promo)`,
@@ -137,6 +148,7 @@ export async function POST(req: Request) {
       cancel_url: `${origin}/checkout`,
       metadata: {
         orderRef: typeof body.orderRef === "string" ? body.orderRef : "",
+        payLink: body.payLink ? "true" : "false",
         delivery: `${delivery.label} — ${delivery.days} days (+$${delivery.extraCharge.toFixed(2)})`,
       },
     });

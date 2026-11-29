@@ -31,11 +31,26 @@ function SuccessInner() {
         setResult(data);
         if (data.paid) {
           // Mark the matching order Paid (linked by Stripe session id,
-          // saved on the order before the buyer left for Stripe).
+          // saved on the order before the buyer left for Stripe — or, for
+          // a /pay/<ref> payment link, by the order ref in Stripe metadata,
+          // since the customer may have paid on another device).
           const orders = loadOrders();
-          const match = orders.find((o) => o.stripeSessionId === sessionId);
+          const match =
+            orders.find((o) => o.stripeSessionId === sessionId) ??
+            (data.orderRef ? orders.find((o) => o.ref === data.orderRef) : undefined);
           if (match) {
-            updateOrder(match.ref, { paymentStatus: "paid", status: "Proof Sent" });
+            // Keep a "Proof Approved" order at that status — payment does
+            // not send it backwards. New / Awaiting payment orders move to
+            // Proof Sent, as in the cart checkout flow.
+            const nextStatus =
+              match.status === "New" || match.status === "Awaiting payment"
+                ? "Proof Sent"
+                : match.status;
+            updateOrder(match.ref, {
+              paymentStatus: "paid",
+              status: nextStatus,
+              stripeSessionId: sessionId,
+            });
             setOrderRef(match.ref);
           } else if (data.orderRef) {
             setOrderRef(data.orderRef);

@@ -12,12 +12,14 @@ import {
   type Order,
   type OrderStatus,
 } from "@/lib/admin";
+import { buildPayLink } from "@/lib/payLink";
 import { deliveryDateFor, loadDeliveryOptions } from "@/lib/delivery";
 
 export default function AdminOrders() {
   const [orders, setOrders] = useState<Order[]>(() => loadOrders());
   const [samples, setSamples] = useState(() => ordersAreSamples());
   const [selectedRef, setSelectedRef] = useState<string | null>(null);
+  const [copiedRef, setCopiedRef] = useState<string | null>(null);
 
   function refresh() {
     setOrders(loadOrders());
@@ -25,6 +27,35 @@ export default function AdminOrders() {
   }
 
   const selected = orders.find((o) => o.ref === selectedRef) ?? null;
+  const selectedPayLink = selected ? buildPayLink(selected) : "";
+
+  /** True when this order still needs paying (v6.3 payment link). */
+  function isUnpaid(o: Order): boolean {
+    return o.paymentStatus !== "paid";
+  }
+
+  async function copyPayLink(order: Order) {
+    const link = buildPayLink(order);
+    try {
+      await navigator.clipboard.writeText(link);
+    } catch {
+      // Clipboard may be blocked — fall back to selecting the field.
+      const el = document.getElementById("pay-link-field") as HTMLInputElement | null;
+      el?.focus();
+      el?.select();
+      return;
+    }
+    setCopiedRef(order.ref);
+    window.setTimeout(() => setCopiedRef((r) => (r === order.ref ? null : r)), 2500);
+  }
+
+  /** Mark a Pay Later order paid by hand (v6.3): use when Stripe shows
+   * the payment but this browser never saw the success page — e.g. the
+   * customer paid on another device. */
+  function markPaidManually(order: Order) {
+    updateOrder(order.ref, { paymentStatus: "paid", paymentNote: "Marked paid manually" });
+    refresh();
+  }
 
   function changeStatus(ref: string, status: OrderStatus) {
     updateOrderStatus(ref, status);
@@ -72,7 +103,7 @@ export default function AdminOrders() {
       </div>
 
       <div className="mt-6 overflow-x-auto rounded-xl border border-slate-200 bg-white">
-        <table className="w-full min-w-[880px] text-left text-sm">
+        <table className="w-full min-w-[1020px] text-left text-sm">
           <thead>
             <tr className="bg-slate-50">
               <th className="px-4 py-3">Order</th>
@@ -83,6 +114,7 @@ export default function AdminOrders() {
               <th className="px-4 py-3">Payment</th>
               <th className="px-4 py-3">Total</th>
               <th className="px-4 py-3">Status</th>
+              <th className="px-4 py-3">Payment link</th>
             </tr>
           </thead>
           <tbody>
@@ -110,15 +142,32 @@ export default function AdminOrders() {
                   {o.paymentMethod === "stripe" ? (
                     <>Stripe<br /><span className={`font-bold ${o.paymentStatus === "paid" ? "text-green-700" : "text-amber-700"}`}>{o.paymentStatus === "paid" ? "Paid" : o.paymentStatus === "pending" ? "Awaiting payment" : "Unpaid"}</span></>
                   ) : (
-                    "Pay Later"
+                    <>Pay Later<br /><span className={`font-bold ${o.paymentStatus === "paid" ? "text-green-700" : "text-amber-700"}`}>{o.paymentStatus === "paid" ? "Paid" : "Unpaid"}</span></>
                   )}
+                  {o.paymentNote && <><br /><span className="text-xs text-slate-500">{o.paymentNote}</span></>}
                 </td>
                 <td className="px-4 py-3 font-bold">{moneyOf(o.total)}</td>
                 <td className="px-4 py-3">{o.status}</td>
+                <td className="px-4 py-3">
+                  {isUnpaid(o) ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void copyPayLink(o);
+                      }}
+                      className="rounded-lg border border-navy px-3 py-1.5 text-xs font-bold text-navy hover:bg-slate-50"
+                    >
+                      {copiedRef === o.ref ? "✓ Copied" : "Copy pay link"}
+                    </button>
+                  ) : (
+                    <span className="font-bold text-green-700">Paid ✓</span>
+                  )}
+                </td>
               </tr>
             ))}
             {orders.length === 0 && (
-              <tr><td colSpan={8} className="px-4 py-6 text-center text-slate-500">No orders yet — place an order through checkout and it will appear here.</td></tr>
+              <tr><td colSpan={9} className="px-4 py-6 text-center text-slate-500">No orders yet — place an order through checkout and it will appear here.</td></tr>
             )}
           </tbody>
         </table>
@@ -184,14 +233,80 @@ export default function AdminOrders() {
               <p className="mt-1 text-slate-700">
                 {selected.paymentMethod === "stripe"
                   ? `Stripe — ${selected.paymentStatus === "paid" ? "Paid ✓" : selected.paymentStatus === "pending" ? "Awaiting payment" : "Unpaid"}${selected.stripeSessionId ? ` · Session ${selected.stripeSessionId}` : ""}`
-                  : "See Design, Pay Later — no payment taken yet."}
+                  : `See Design, Pay Later — ${selected.paymentStatus === "paid" ? "Paid ✓" : "no payment taken yet."}`}
                 {selected.poRequested ? " · Net 30 / PO requested." : ""}
               </p>
+              {selected.paymentNote && (
+                <p className="mt-1 text-slate-700">{selected.paymentNote}</p>
+              )}
               {selected.deliveryDate && (
                 <p className="mt-1 text-slate-700">Event / in-hands date: {selected.deliveryDate}</p>
               )}
             </div>
           </div>
+
+          {/* Payment link (v6.3) — how a Pay Later customer pays after approval. */}
+          {isUnpaid(selected) ? (
+            <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
+              <p className="font-black text-navy">Payment link — send this after the customer approves the proof</p>
+              <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-slate-700">
+                <li>Send the free proof (email the customer).</li>
+                <li>Customer approves the design.</li>
+                <li>Send this payment link — the customer pays by card on Stripe.</li>
+                <li>Order shows Paid here (and in your Stripe Dashboard).</li>
+              </ol>
+              <p className="mt-2 text-xs text-slate-600">
+                The link carries the order with it, so it works on the customer&apos;s phone or
+                any browser — orders are saved in this browser only until Medusa.
+              </p>
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                <input
+                  id="pay-link-field"
+                  readOnly
+                  value={selectedPayLink}
+                  onFocus={(e) => e.target.select()}
+                  className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => void copyPayLink(selected)}
+                  className="shrink-0 rounded-lg bg-navy px-4 py-2 text-sm font-bold text-white"
+                >
+                  {copiedRef === selected.ref ? "✓ Copied" : "Copy payment link"}
+                </button>
+                <a
+                  href={`mailto:${encodeURIComponent(selected.email)}?subject=${encodeURIComponent(`Your BrandForge Promo payment link — Order ${selected.ref}`)}&body=${encodeURIComponent(
+                    `Hi ${selected.name},\n\nYour proof for order ${selected.ref} is approved — thank you!\n\nTo start production, please pay ${moneyOf(selected.total)} here:\n${selectedPayLink}\n\n${selected.deliveryLabel ? `Delivery: ${selected.deliveryLabel} (${selected.deliveryDays} days${selected.deliveryArrives ? `, arrives ${new Date(selected.deliveryArrives).toLocaleDateString()}` : ""}).\n` : ""}You pay only after approving your proof, by card on Stripe's secure checkout.\n\nQuestions? Reply to this email or write to support@brandforgepromo.com.\n\nBrandForge Promo`,
+                  )}`}
+                  className="shrink-0 rounded-lg border border-navy px-4 py-2 text-center text-sm font-bold text-navy hover:bg-slate-50"
+                >
+                  Email payment link
+                </a>
+              </div>
+              <button
+                type="button"
+                onClick={() => markPaidManually(selected)}
+                className="mt-3 rounded-lg border border-slate-300 px-4 py-2 text-sm font-bold text-navy hover:border-navy"
+              >
+                Mark as Paid (paid in Stripe, but this browser missed it)
+              </button>
+              <p className="mt-1 text-xs text-slate-500">
+                Use “Mark as Paid” only when you can see the payment in your Stripe Dashboard —
+                e.g. the customer paid on another device and this browser never saw the success page.
+              </p>
+            </div>
+          ) : (
+            <div className="mt-5 rounded-xl border border-green-200 bg-green-50 p-4 text-sm">
+              <p className="font-black text-green-800">
+                Paid ✓ {moneyOf(selected.total)}
+                {selected.paymentNote ? ` — ${selected.paymentNote}` : ""}
+              </p>
+              <p className="mt-1 text-slate-700">
+                No payment link needed for this order.
+                {selected.stripeSessionId ? ` Stripe session ${selected.stripeSessionId}.` : ""}
+              </p>
+            </div>
+          )}
           <div className="mt-5">
             <label htmlFor="order-status" className="font-bold text-navy">Status</label>
             <select
