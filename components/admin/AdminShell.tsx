@@ -192,13 +192,13 @@ function AdminShellInner({ children }: { children: ReactNode }) {
 
       <div className="mx-auto flex max-w-[1400px]">
         {/* Desktop sidebar */}
-        <aside className="sticky top-0 hidden h-screen w-60 shrink-0 border-r border-slate-200 bg-white lg:block">
+        <aside className="admin-chrome sticky top-0 hidden h-screen w-60 shrink-0 border-r border-slate-200 bg-white lg:block">
           <SidebarContent pathname={pathname} />
         </aside>
 
         <div className="min-w-0 flex-1">
           {/* Top bar */}
-          <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+          <header className="admin-chrome sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
             <div className="flex items-center gap-3 px-4 py-3 sm:px-6">
               <button type="button" aria-label="Open menu" onClick={() => setMobileOpen(true)} className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden">
                 <AdminIcon name="menu" className="h-5 w-5" />
@@ -239,7 +239,7 @@ function AdminShellInner({ children }: { children: ReactNode }) {
           </header>
 
           <main className="px-4 py-6 sm:px-6 lg:px-8">
-            <div className="mb-5 flex items-start gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs leading-relaxed text-slate-500 shadow-sm">
+            <div className="admin-chrome mb-5 flex items-start gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs leading-relaxed text-slate-500 shadow-sm">
               <AdminIcon name="alert" className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
               <p>
                 <strong className="font-semibold text-slate-700">Browser admin (v7).</strong> Orders, product

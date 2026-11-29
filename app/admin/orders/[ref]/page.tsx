@@ -159,6 +159,12 @@ export default function AdminOrderDetail() {
             paid={order.paymentStatus === "paid"}
             label={order.paymentStatus === "paid" ? "Paid" : order.paymentMethod === "stripe" ? "Awaiting payment" : "Pay Later · Unpaid"}
           />
+          <AdminButton variant="secondary" href={`/admin/orders/${order.ref}/invoice`}>
+            Download invoice
+          </AdminButton>
+          <AdminButton variant="secondary" href={`/admin/orders/${order.ref}/quotation`}>
+            Download quotation
+          </AdminButton>
         </div>
       </div>
 

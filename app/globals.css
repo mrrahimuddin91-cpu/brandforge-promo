@@ -30,3 +30,28 @@ input[type="checkbox"]:not(:disabled) {
 button:disabled {
   cursor: not-allowed;
 }
+
+/* v7.2 — printing an invoice / quotation: only the document prints.
+   The admin sidebar, top bar, notice bar and on-screen toolbars are
+   hidden, and each document starts on its own printed page. */
+@media print {
+  .admin-chrome,
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
+  .order-doc {
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    page-break-after: always;
+  }
+  .order-doc:last-child {
+    page-break-after: auto;
+  }
+  @page {
+    margin: 12mm;
+  }
+}
