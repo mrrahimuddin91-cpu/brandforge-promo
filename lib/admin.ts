@@ -80,6 +80,14 @@ export type Order = {
   stripeSessionId?: string;
   /** Admin note about payment, e.g. "Marked paid manually" (v6.3). */
   paymentNote?: string;
+  /** Customer phone (checkout does not collect one; admin-created orders may). */
+  phone?: string;
+  /** Internal admin note — shown on the order detail, never to the buyer. */
+  notes?: string;
+  /** Where the order came from: checkout, or created by the admin (v7.4). */
+  source?: "checkout" | "admin";
+  /** Set on edit when a paid order's total changes (v7.4): e.g. "Total changed from $109.93 to $84.95 after payment". */
+  totalChangedNote?: string;
 };
 
 export const SAMPLE_ORDERS: Order[] = [
@@ -203,6 +211,16 @@ export function addOrder(order: Order) {
   const current = loadOrders().filter((o) => !o.isSample);
   // Once a real order exists, samples stop showing.
   saveOrders([order, ...current]);
+}
+
+/** A new, unused order ref in the same BF-xxxxxx format as checkout (v7.4). */
+export function generateOrderRef(existing?: Order[]): string {
+  const taken = new Set((existing ?? loadOrders()).map((o) => o.ref));
+  let ref = "";
+  do {
+    ref = `BF-${Math.floor(100000 + Math.random() * 900000)}`;
+  } while (taken.has(ref));
+  return ref;
 }
 
 export function updateOrderStatus(ref: string, status: OrderStatus) {

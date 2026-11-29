@@ -156,12 +156,17 @@ export default function AdminOrders() {
     <div>
       <AdminPageHeader
         title="Orders"
-        subtitle="Every order placed through checkout, in this browser. Click a row to open the order on its own page — its proof and payment link live there."
-        actions={samples && orders.length > 0 ? (
-          <AdminButton variant="secondary" onClick={() => { clearSampleOrders(); refresh(); }}>
-            Clear sample orders
-          </AdminButton>
-        ) : undefined}
+        subtitle="Every order placed through checkout — and every order created here in the admin — in this browser. Click a row to open the order on its own page — its proof and payment link live there."
+        actions={
+          <>
+            {samples && orders.length > 0 && (
+              <AdminButton variant="secondary" onClick={() => { clearSampleOrders(); refresh(); }}>
+                Clear sample orders
+              </AdminButton>
+            )}
+            <AdminButton href="/admin/orders/new">+ Create order</AdminButton>
+          </>
+        }
       />
 
       {/* Status summary bar — real counts only; samples have their own chip. */}
@@ -401,7 +406,7 @@ export default function AdminOrders() {
                 <tr>
                   <td colSpan={10} className="px-4 py-10 text-center text-slate-500">
                     {orders.length === 0
-                      ? "No orders yet — place an order through checkout and it will appear here."
+                      ? "No orders yet — place an order through checkout, or create one here in the admin."
                       : "No orders match this search or filter."}
                   </td>
                 </tr>
@@ -430,6 +435,9 @@ export default function AdminOrders() {
             </p>
             <button type="button" role="menuitem" onClick={() => { setMenu(null); router.push(`/admin/orders/${menuOrder.ref}`); }} className="block w-full px-3.5 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50">
               View order
+            </button>
+            <button type="button" role="menuitem" onClick={() => { setMenu(null); router.push(`/admin/orders/${menuOrder.ref}/edit`); }} className="block w-full px-3.5 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50">
+              Edit order
             </button>
             <button type="button" role="menuitem" onClick={() => { setMenu(null); router.push(`/admin/orders/${menuOrder.ref}/invoice`); }} className="block w-full px-3.5 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50">
               Download invoice

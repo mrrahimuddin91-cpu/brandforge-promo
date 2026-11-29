@@ -149,9 +149,21 @@ export default function AdminOrderDetail() {
             {order.isSample && <SampleBadge />}
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            {order.name} · {order.email} · {order.company || "No company"} ·{" "}
+            {order.name} · {order.email} · {order.company || "No company"}
+            {order.phone ? ` · ${order.phone}` : ""} ·{" "}
             {new Date(order.date).toLocaleString()}
+            {order.source === "admin" ? " · Created in admin" : ""}
           </p>
+          {order.totalChangedNote && (
+            <p className="mt-2 inline-block rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-sm font-semibold text-amber-800">
+              {order.totalChangedNote}
+            </p>
+          )}
+          {order.notes && (
+            <p className="mt-2 text-sm text-slate-600">
+              <span className="font-semibold">Internal note:</span> {order.notes}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <StatusPill status={order.status} />
@@ -159,6 +171,7 @@ export default function AdminOrderDetail() {
             paid={order.paymentStatus === "paid"}
             label={order.paymentStatus === "paid" ? "Paid" : order.paymentMethod === "stripe" ? "Awaiting payment" : "Pay Later · Unpaid"}
           />
+          <AdminButton href={`/admin/orders/${order.ref}/edit`}>Edit order</AdminButton>
           <AdminButton variant="secondary" href={`/admin/orders/${order.ref}/invoice`}>
             Download invoice
           </AdminButton>
