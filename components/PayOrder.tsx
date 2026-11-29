@@ -194,7 +194,7 @@ export default function PayInner() {
           type="button"
           disabled={!stripeReady || paying}
           onClick={payNow}
-          className="w-full rounded-lg bg-forge px-4 py-3 font-bold text-white hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
+          className="cursor-pointer w-full rounded-lg bg-forge px-4 py-3 font-bold text-white hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {paying
             ? "Starting secure Stripe checkout…"

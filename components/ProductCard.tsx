@@ -64,7 +64,7 @@ export default function ProductCard({ product }: { product: ManagedProduct }) {
   return (
     <Link
       href={href}
-      className="group overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:shadow-md"
+      className="group cursor-pointer overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:shadow-md"
     >
       {body}
     </Link>

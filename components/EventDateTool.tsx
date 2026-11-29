@@ -55,7 +55,7 @@ export default function EventDateTool() {
         />
         <button
           type="submit"
-          className="h-11 rounded-lg bg-forge px-5 font-bold text-white hover:bg-orange-600"
+          className="cursor-pointer h-11 rounded-lg bg-forge px-5 font-bold text-white hover:bg-orange-600"
         >
           Check my date →
         </button>

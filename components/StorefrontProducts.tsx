@@ -201,14 +201,14 @@ function GenericBuyBox({ product }: { product: ManagedProduct }) {
           Quantity <span className="font-normal text-slate-500">(minimum {product.minQty})</span>
         </label>
         <div className="mt-2 flex items-center gap-2">
-          <button type="button" aria-label="Decrease quantity" onClick={() => setQty((q) => Math.max(1, q - 1))} className="h-10 w-10 rounded-lg border border-slate-300 text-lg font-bold">−</button>
+          <button type="button" aria-label="Decrease quantity" onClick={() => setQty((q) => Math.max(1, q - 1))} className="cursor-pointer h-10 w-10 rounded-lg border border-slate-300 text-lg font-bold">−</button>
           <input id="qty" type="number" min={1} value={qty} inputMode="numeric" onChange={(e) => setQty(Math.max(1, Number(e.target.value) || 1))} className="h-10 w-24 rounded-lg border border-slate-300 px-3 text-center font-bold" />
-          <button type="button" aria-label="Increase quantity" onClick={() => setQty((q) => q + 1)} className="h-10 w-10 rounded-lg border border-slate-300 text-lg font-bold">+</button>
+          <button type="button" aria-label="Increase quantity" onClick={() => setQty((q) => q + 1)} className="cursor-pointer h-10 w-10 rounded-lg border border-slate-300 text-lg font-bold">+</button>
           <span className="text-sm text-slate-600">× {money(unit)} each</span>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           {product.tiers.map((t) => (
-            <button key={t.qty} type="button" onClick={() => setQty(t.qty)} className={`rounded-full border px-3 py-1 text-xs font-bold ${qty === t.qty ? "border-navy bg-navy text-white" : "border-slate-300 hover:border-navy"}`}>
+            <button key={t.qty} type="button" onClick={() => setQty(t.qty)} className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-bold ${qty === t.qty ? "border-navy bg-navy text-white" : "border-slate-300 hover:border-navy"}`}>
               {t.qty} · {money(t.price)}/ea
             </button>
           ))}
@@ -278,7 +278,7 @@ function GenericBuyBox({ product }: { product: ManagedProduct }) {
             });
             setAdded(true);
           }}
-          className="mt-3 w-full rounded-lg bg-forge px-4 py-3 font-bold text-white hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
+          className="mt-3 w-full cursor-pointer rounded-lg bg-forge px-4 py-3 font-bold text-white hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
         >
           Add to Cart — {money(allIn)}
         </button>

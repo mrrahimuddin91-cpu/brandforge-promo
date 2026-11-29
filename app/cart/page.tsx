@@ -80,13 +80,13 @@ export default function CartPage() {
             </div>
             <div className="mt-3 flex items-center gap-2 sm:mt-0">
               <button type="button" aria-label="Decrease quantity" onClick={() => updateQty(item.id, item.qty - 1)}
-                className="h-9 w-9 rounded-lg border border-slate-300 font-bold">−</button>
+                className="cursor-pointer h-9 w-9 rounded-lg border border-slate-300 font-bold">−</button>
               <span className="w-10 text-center font-bold">{item.qty}</span>
               <button type="button" aria-label="Increase quantity" onClick={() => updateQty(item.id, item.qty + 1)}
-                className="h-9 w-9 rounded-lg border border-slate-300 font-bold">+</button>
+                className="cursor-pointer h-9 w-9 rounded-lg border border-slate-300 font-bold">+</button>
             </div>
             <p className="mt-3 font-black text-navy sm:mt-0 sm:w-24 sm:text-right">{money(item.unitPrice * item.qty)}</p>
-            <button type="button" onClick={() => removeItem(item.id)} className="mt-2 text-sm font-bold text-red-600 underline sm:mt-0">
+            <button type="button" onClick={() => removeItem(item.id)} className="cursor-pointer mt-2 text-sm font-bold text-red-600 underline sm:mt-0">
               Remove
             </button>
           </div>

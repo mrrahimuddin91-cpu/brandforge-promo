@@ -15,3 +15,18 @@ body {
   color: #0f172a;
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
+
+/* v6.4 — Tailwind v4's preflight gives <button> a default cursor, so
+   clickable pills/swatches showed no pointer on hover. Enabled buttons,
+   links and labels get a pointer; disabled buttons never do (not-allowed). */
+button:not(:disabled),
+a,
+label,
+input[type="radio"]:not(:disabled),
+input[type="checkbox"]:not(:disabled) {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}

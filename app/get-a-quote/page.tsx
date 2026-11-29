@@ -85,7 +85,7 @@ function QuoteForm() {
             </span>
           </span>
         </label>
-        <button type="submit" className="rounded-lg bg-forge px-6 py-3 font-bold text-white hover:bg-orange-600">Request My Free Quote</button>
+        <button type="submit" className="cursor-pointer rounded-lg bg-forge px-6 py-3 font-bold text-white hover:bg-orange-600">Request My Free Quote</button>
         <p className="text-xs text-slate-500">
           Demo form in this version — no request is sent to a server yet. Free proof and free artwork help are included with every quote.
         </p>

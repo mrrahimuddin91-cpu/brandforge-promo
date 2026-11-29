@@ -67,7 +67,7 @@ export function DeliveryOptionPicker({
               name="delivery-option"
               checked={selected}
               onChange={() => onChange(o)}
-              className="mt-1"
+              className="mt-1 cursor-pointer"
             />
             <span className="flex-1">
               <span className="flex flex-wrap items-baseline justify-between gap-2">

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCart } from "@/lib/cart";
 import { formatShortDate, money, orderByDate, shippingFor, toDateInputValue } from "@/lib/data";
 import { deliveryDateFor } from "@/lib/delivery";
@@ -21,6 +22,7 @@ type StripeStatus = { configured: boolean; mode: "live" | "test" | "not_configur
  *   line in the all-in total.
  */
 export default function CheckoutPage() {
+  const router = useRouter();
   const { items, subtotal, deliveryExtra, deliveryOption, clear } = useCart();
   const today = useToday();
   const [method, setMethod] = useState<"pay-later" | "pay-now">("pay-later");
@@ -33,8 +35,14 @@ export default function CheckoutPage() {
   const [zip, setZip] = useState("");
   const [eventDate, setEventDate] = useState("");
   const [poRequested, setPoRequested] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
-  const [orderRef, setOrderRef] = useState("");
+  // v6.4: /checkout NEVER renders a success screen. The old `submitted`
+  // state lived in this component, and the App Router's client cache could
+  // keep it alive — revisiting /checkout re-showed the previous order's
+  // "Proof request received" message instead of a fresh form. Success now
+  // lives on /checkout/confirmation?ref=BF-xxxxxx, read from the persisted
+  // order store, so it shows once and a fresh checkout always shows a form.
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [stripeStatus, setStripeStatus] = useState<StripeStatus | null>(null);
   const [stripeError, setStripeError] = useState("");
   const [paying, setPaying] = useState(false);
@@ -105,12 +113,19 @@ export default function CheckoutPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    // v6.4 double-submit guard: a second click / double submit must not
+    // create a duplicate order for the same cart.
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitting(true);
     setStripeError("");
     const ref = `BF-${Math.floor(100000 + Math.random() * 900000)}`;
 
     if (method === "pay-now") {
       if (!stripeReady) {
         setStripeError("Stripe is not connected yet — add your key in Admin → Settings → Payments, then try again. Pay Later still works.");
+        submittingRef.current = false;
+        setSubmitting(false);
         return;
       }
       setPaying(true);
@@ -140,6 +155,8 @@ export default function CheckoutPage() {
         if (!res.ok || !data.url) {
           setStripeError(data.error ?? "Stripe could not start checkout. Your order is saved as “Awaiting payment” — try again or use See Design, Pay Later.");
           setPaying(false);
+          submittingRef.current = false;
+          setSubmitting(false);
           return;
         }
         if (data.sessionId) updateOrder(ref, { stripeSessionId: data.sessionId });
@@ -148,62 +165,22 @@ export default function CheckoutPage() {
       } catch {
         setStripeError("Could not reach the payment server. Your order is saved as “Awaiting payment” — try again or use See Design, Pay Later.");
         setPaying(false);
+        submittingRef.current = false;
+        setSubmitting(false);
       }
       return;
     }
 
     // See Design, Pay Later — the working flow, no payment taken.
+    // Saved exactly once (double-submit guard above), cart cleared, then
+    // leave /checkout: the success screen lives on /checkout/confirmation
+    // (read from the persisted order), so /checkout can never re-show it.
+    // router.replace() also means the browser Back button goes to the
+    // (now empty) cart, not back to a stale success screen.
     const order = buildOrder(ref, "pay-later");
     addOrder(order);
-    setOrderRef(ref);
-    setSubmitted(true);
     clear();
-  }
-
-  if (submitted) {
-    return (
-      <div className="mx-auto max-w-2xl px-4 py-16 text-center">
-        <p className="text-5xl">✓</p>
-        <h1 className="mt-4 text-3xl font-black text-navy">Proof request received</h1>
-        <p className="mt-3 text-lg text-slate-600">
-          Thank you, {name || "there"}. Your order <strong>{orderRef}</strong> is in.
-          No payment was taken.
-        </p>
-        <p className="mt-3 text-slate-600">
-          Our art team will email a free digital proof to <strong>{email}</strong> within
-          2–4 business hours. Reply to that email to request changes or approve it —
-          you will get a payment link only after you approve the design.
-        </p>
-        {deliveryOption && (
-          <p className="mt-3 text-slate-600">
-            Delivery: <strong>{deliveryOption.label}</strong> — {deliveryOption.days} days
-            {deliveryArrives && <> (arrives <strong>{formatShortDate(deliveryArrives)}</strong>)</>}
-            {deliveryExtra > 0 && <> · +{money(deliveryExtra)}</>}.
-          </p>
-        )}
-        {event && (
-          <p className="mt-3 text-slate-600">
-            Your in-hands date is <strong>{formatShortDate(event)}</strong>
-            {orderBy && (
-              <> — order by <strong>{formatShortDate(orderBy)}</strong> was the safe standard date (estimate)</>
-            )}. Production starts only after you approve the proof.
-          </p>
-        )}
-        {poRequested && (
-          <p className="mt-3 text-slate-600">
-            You asked for Net 30 / pay by PO — we will send an invoice with your
-            proof, for approval by your finance team.
-          </p>
-        )}
-        <p className="mt-3 text-sm text-slate-500">
-          No account was created. After your order, you can save your artwork
-          and reorder in one click — we will offer that with your proof email.
-        </p>
-        <Link href="/lanyards" className="mt-8 inline-block rounded-lg bg-forge px-6 py-3 font-bold text-white">
-          Continue shopping →
-        </Link>
-      </div>
-    );
+    router.replace(`/checkout/confirmation?ref=${ref}`);
   }
 
   if (items.length === 0) {
@@ -370,14 +347,16 @@ export default function CheckoutPage() {
             </p>
             <button
               type="submit"
-              disabled={paying}
-              className="mt-4 w-full rounded-lg bg-forge px-4 py-3 font-bold text-white hover:bg-orange-600 disabled:opacity-60"
+              disabled={paying || submitting}
+              className="mt-4 w-full cursor-pointer rounded-lg bg-forge px-4 py-3 font-bold text-white hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {paying
                 ? "Starting secure Stripe checkout…"
-                : method === "pay-now"
-                  ? `Pay ${money(total)} Now with Stripe →`
-                  : "Submit Order — Get My Free Proof →"}
+                : submitting
+                  ? "Placing your order…"
+                  : method === "pay-now"
+                    ? `Pay ${money(total)} Now with Stripe →`
+                    : "Submit Order — Get My Free Proof →"}
             </button>
             <p className="mt-3 text-center text-xs text-slate-600">
               🔒 Secure checkout · SSL · Delivery guarantee · 30-day remake-or-refund ·{" "}

@@ -245,7 +245,7 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
         type="button"
         onClick={addToCart}
         disabled={belowMin}
-        className="mt-3 w-full rounded-lg bg-forge px-4 py-3 font-bold text-white hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
+        className="cursor-pointer mt-3 w-full rounded-lg bg-forge px-4 py-3 font-bold text-white hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
       >
         Add to Cart — {money(allInTotal)}
       </button>
@@ -330,7 +330,7 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
               <button
                 type="button"
                 onClick={saveDesign}
-                className="rounded-lg border border-navy px-3 py-2 text-sm font-bold text-navy hover:bg-slate-50"
+                className="cursor-pointer rounded-lg border border-navy px-3 py-2 text-sm font-bold text-navy hover:bg-slate-50"
               >
                 {saved ? "✓ Saved in this browser" : "Save design"}
               </button>
@@ -343,7 +343,7 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
               <button
                 type="button"
                 onClick={copyDesignLink}
-                className="rounded-lg border border-navy px-3 py-2 text-sm font-bold text-navy hover:bg-slate-50"
+                className="cursor-pointer rounded-lg border border-navy px-3 py-2 text-sm font-bold text-navy hover:bg-slate-50"
               >
                 {copied ? "✓ Link + summary copied" : "Copy design link"}
               </button>
@@ -363,7 +363,7 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
             <div className="mt-2 flex flex-wrap gap-2">
               {lengthOptions.map((l) => (
                 <button key={l} type="button" onClick={() => setLength(l)}
-                  className={`rounded-lg border px-3 py-2 text-sm font-semibold ${safeLength === l ? "border-navy bg-navy text-white" : "border-slate-300 bg-white hover:border-navy"}`}>
+                  className={`cursor-pointer rounded-lg border px-3 py-2 text-sm font-semibold ${safeLength === l ? "border-navy bg-navy text-white" : "border-slate-300 bg-white hover:border-navy"}`}>
                   {l}
                 </button>
               ))}
@@ -372,7 +372,7 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
             <div className="mt-2 flex flex-wrap gap-2">
               {widthOptions.map((w) => (
                 <button key={w.label} type="button" onClick={() => setWidth(w)}
-                  className={`rounded-lg border px-3 py-2 text-sm font-semibold ${safeWidth.label === w.label ? "border-navy bg-navy text-white" : "border-slate-300 bg-white hover:border-navy"}`}>
+                  className={`cursor-pointer rounded-lg border px-3 py-2 text-sm font-semibold ${safeWidth.label === w.label ? "border-navy bg-navy text-white" : "border-slate-300 bg-white hover:border-navy"}`}>
                   {w.label}{w.add > 0 ? ` (+${money(w.add)})` : ""}
                 </button>
               ))}
@@ -381,7 +381,7 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
             <div className="mt-2 flex flex-wrap gap-2">
               {attachmentOptions.map((a) => (
                 <button key={a.label} type="button" onClick={() => setAttachment(a)}
-                  className={`rounded-lg border px-3 py-2 text-sm font-semibold ${safeAttachment.label === a.label ? "border-navy bg-navy text-white" : "border-slate-300 bg-white hover:border-navy"}`}>
+                  className={`cursor-pointer rounded-lg border px-3 py-2 text-sm font-semibold ${safeAttachment.label === a.label ? "border-navy bg-navy text-white" : "border-slate-300 bg-white hover:border-navy"}`}>
                   {a.label}{a.add > 0 ? ` (+${money(a.add)})` : ""}
                 </button>
               ))}
@@ -391,7 +391,7 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
               {colourOptions.map((c) => (
                 <button key={c.label} type="button" onClick={() => setBandColour(c)} title={c.label}
                   aria-label={`Band colour ${c.label}`}
-                  className={`h-9 w-9 rounded-full border-2 ${safeBandColour.label === c.label ? "border-navy ring-2 ring-forge" : "border-slate-300"}`}
+                  className={`cursor-pointer h-9 w-9 rounded-full border-2 ${safeBandColour.label === c.label ? "border-navy ring-2 ring-forge" : "border-slate-300"}`}
                   style={{ backgroundColor: c.hex }} />
               ))}
             </div>
@@ -404,12 +404,12 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
             </p>
             <div className="mt-2 flex items-center gap-2">
               <button type="button" aria-label="Decrease quantity" onClick={() => setQty((q) => Math.max(1, q - 1))}
-                className="h-10 w-10 rounded-lg border border-slate-300 text-lg font-bold">−</button>
+                className="cursor-pointer h-10 w-10 rounded-lg border border-slate-300 text-lg font-bold">−</button>
               <input id="qty" type="number" min={1} value={qty} inputMode="numeric"
                 onChange={(e) => setQty(Math.max(1, Number(e.target.value) || 1))}
                 className="h-10 w-24 rounded-lg border border-slate-300 px-3 text-center font-bold" />
               <button type="button" aria-label="Increase quantity" onClick={() => setQty((q) => q + 1)}
-                className="h-10 w-10 rounded-lg border border-slate-300 text-lg font-bold">+</button>
+                className="cursor-pointer h-10 w-10 rounded-lg border border-slate-300 text-lg font-bold">+</button>
               <span className="text-sm text-slate-600">× {money(unitPrice)} each</span>
             </div>
             {belowMin && (
@@ -420,7 +420,7 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
             <div className="mt-3 flex flex-wrap gap-2">
               {tiers.map((t) => (
                 <button key={t.qty} type="button" onClick={() => setQty(t.qty)}
-                  className={`rounded-full border px-3 py-1 text-xs font-bold ${qty === t.qty ? "border-navy bg-navy text-white" : "border-slate-300 hover:border-navy"}`}>
+                  className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-bold ${qty === t.qty ? "border-navy bg-navy text-white" : "border-slate-300 hover:border-navy"}`}>
                   {t.qty} · {money(t.price)}/ea
                 </button>
               ))}
@@ -477,7 +477,7 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
             <div className="mt-2 flex flex-wrap gap-2">
               {imprintColourOptions.map((c) => (
                 <button key={c} type="button" onClick={() => setImprintColour(c)}
-                  className={`rounded-lg border px-3 py-2 text-sm font-semibold ${imprintColour === c ? "border-navy bg-navy text-white" : "border-slate-300 bg-white hover:border-navy"}`}>
+                  className={`cursor-pointer rounded-lg border px-3 py-2 text-sm font-semibold ${imprintColour === c ? "border-navy bg-navy text-white" : "border-slate-300 bg-white hover:border-navy"}`}>
                   {c}
                 </button>
               ))}
@@ -486,7 +486,7 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
             <div className="mt-2 flex flex-wrap gap-2">
               {["Front & back", "Front only", "Back only"].map((loc) => (
                 <button key={loc} type="button" onClick={() => setPrintLocation(loc)}
-                  className={`rounded-lg border px-3 py-2 text-sm font-semibold ${printLocation === loc ? "border-navy bg-navy text-white" : "border-slate-300 bg-white hover:border-navy"}`}>
+                  className={`cursor-pointer rounded-lg border px-3 py-2 text-sm font-semibold ${printLocation === loc ? "border-navy bg-navy text-white" : "border-slate-300 bg-white hover:border-navy"}`}>
                   {loc}
                 </button>
               ))}
@@ -560,7 +560,7 @@ export default function Configurator({ product }: { product: ManagedProduct }) {
             type="button"
             onClick={addToCart}
             disabled={belowMin}
-            className="rounded-lg bg-forge px-5 py-3 font-bold text-white hover:bg-orange-600 disabled:opacity-50"
+            className="cursor-pointer rounded-lg bg-forge px-5 py-3 font-bold text-white hover:bg-orange-600 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Add to Cart
           </button>
