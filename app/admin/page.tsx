@@ -260,7 +260,7 @@ export default function AdminDashboard() {
                   {recent.map((o) => (
                     <tr key={o.ref} className="border-t border-slate-100 hover:bg-slate-50">
                       <td className="whitespace-nowrap px-5 py-3 font-semibold text-forge">
-                        <Link href="/admin/orders">{o.ref}</Link>
+                        <Link href={`/admin/orders/${o.ref}`}>{o.ref}</Link>
                         {o.isSample && <SampleBadge />}
                       </td>
                       <td className="px-4 py-3">

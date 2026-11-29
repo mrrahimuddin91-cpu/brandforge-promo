@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { loadOrders, moneyOf, updateOrderStatus, type Order } from "@/lib/admin";
 import { AdminPageHeader } from "@/components/admin/AdminUI";
 
@@ -41,7 +42,7 @@ export default function AdminProofs() {
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <p className="font-black text-navy">
-                  {o.ref}
+                  <Link href={`/admin/orders/${o.ref}`} className="hover:underline">{o.ref}</Link>
                   {o.isSample && <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">SAMPLE</span>}
                 </p>
                 <p className="text-sm text-slate-600">{o.name} · {o.email} · {o.company || "No company"}</p>
