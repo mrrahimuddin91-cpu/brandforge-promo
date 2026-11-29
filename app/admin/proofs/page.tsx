@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { loadOrders, moneyOf, updateOrderStatus, type Order } from "@/lib/admin";
+import { AdminPageHeader } from "@/components/admin/AdminUI";
 
 export default function AdminProofs() {
   const [orders, setOrders] = useState<Order[]>(() => loadOrders());
@@ -19,13 +20,11 @@ export default function AdminProofs() {
 
   return (
     <div>
-      <h1 className="text-2xl font-black text-navy">Proofs</h1>
-      <p className="mt-1 text-slate-600">
-        Orders waiting for a free digital proof. The art team emails the proof
-        within 2–4 business hours and the customer approves it before anything
-        is produced.
-      </p>
-      <div className="mt-4 space-y-3 rounded-xl bg-sky-50 p-4 text-sm text-sky-900">
+      <AdminPageHeader
+        title="Proofs"
+        subtitle="Orders waiting for a free digital proof. The art team emails the proof within 2–4 business hours and the customer approves it before anything is produced."
+      />
+      <div className="mt-6 space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600 shadow-sm">
         <p><strong>Proof rules (from our reference model):</strong></p>
         <ul className="list-disc space-y-1 pl-5">
           <li>Up to 5 rounds of proof revisions are free; after that, revisions cost $10 each unless the change fixes an error on our side.</li>

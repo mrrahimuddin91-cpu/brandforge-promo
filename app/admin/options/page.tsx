@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import {
   blankConfigOption,
   loadConfigOptions,
@@ -18,6 +17,7 @@ import {
   type ManagedProduct,
 } from "@/lib/admin";
 import { money } from "@/lib/data";
+import { AdminPageHeader } from "@/components/admin/AdminUI";
 
 /**
  * Admin → Options (v6). Every configurator choice — lengths, widths,
@@ -203,23 +203,10 @@ export default function AdminOptions() {
 
   return (
     <div>
-      <h1 className="text-2xl font-black text-navy">Configurator options</h1>
-      <p className="mt-1 max-w-3xl text-slate-600">
-        Everything a buyer picks in Step 1 (and Step 4, imprint colour) of the
-        configurator lives here. Add a new length, width, attachment or colour,
-        change its price add-on, or delete one — changes save automatically,
-        so you can leave this page straight away. A new option then appears
-        in the product edit form (unticked) — tick it there to offer it on
-        that product, in{" "}
-        <Link href="/admin/products" className="font-bold text-forge underline">
-          Admin → Products
-        </Link>
-        .
-      </p>
-      <p className="mt-2 max-w-3xl rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-        Saved in this browser only (localStorage) — like products and orders,
-        options become server-wide with the Medusa backend.
-      </p>
+      <AdminPageHeader
+        title="Configurator options"
+        subtitle="Everything a buyer picks in Step 1 (and Step 4, imprint colour) of the configurator lives here. Add a new length, width, attachment or colour, change its price add-on, or delete one — changes save automatically, so you can leave this page straight away. A new option then appears in the product edit form (unticked) — tick it there to offer it on that product. Saved in this browser only — options become server-wide with the Medusa backend."
+      />
 
       {/* Group tabs */}
       <div className="mt-6 flex flex-wrap gap-2">

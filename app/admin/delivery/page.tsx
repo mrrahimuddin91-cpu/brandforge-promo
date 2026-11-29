@@ -9,6 +9,7 @@ import {
   type DeliveryOption,
 } from "@/lib/delivery";
 import { money } from "@/lib/data";
+import { AdminPageHeader } from "@/components/admin/AdminUI";
 
 /**
  * Admin → Delivery (v5). The store owner sets delivery speeds here:
@@ -71,17 +72,10 @@ export default function AdminDelivery() {
 
   return (
     <div>
-      <h1 className="text-2xl font-black text-navy">Delivery options</h1>
-      <p className="mt-1 max-w-3xl text-slate-600">
-        Set the delivery speeds buyers can pick. The delivery date is always
-        counted from today — e.g. Rush (3 days) ordered today arrives in 3 days.
-        The extra charge is added once per order, on top of the product total
-        and shipping, and is shown to the buyer before they add to cart.
-      </p>
-      <p className="mt-2 max-w-3xl rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-        Saved in this browser only (localStorage) — like products and orders,
-        delivery options become server-wide with the Medusa backend.
-      </p>
+      <AdminPageHeader
+        title="Delivery options"
+        subtitle="Set the delivery speeds buyers can pick. The delivery date is always counted from today — e.g. Rush (3 days) ordered today arrives in 3 days. The extra charge is added once per order, on top of the product total and shipping, and is shown to the buyer before they add to cart. Saved in this browser only — delivery options become server-wide with the Medusa backend."
+      />
 
       {errors.length > 0 && (
         <div className="mt-4 max-w-3xl rounded-lg bg-red-50 p-4 text-sm font-semibold text-red-700">

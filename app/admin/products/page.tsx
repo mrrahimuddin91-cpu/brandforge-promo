@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { money } from "@/lib/data";
 import {
@@ -13,6 +13,7 @@ import {
   type ManagedProduct,
 } from "@/lib/admin";
 import LanyardArt from "@/components/LanyardArt";
+import { AdminPageHeader } from "@/components/admin/AdminUI";
 
 export default function AdminProducts() {
   const [products, setProducts] = useState<ManagedProduct[]>(() => loadManagedProducts());
@@ -22,6 +23,15 @@ export default function AdminProducts() {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [notice, setNotice] = useState("");
+
+  // Top-bar search in the admin shell dispatches this event.
+  useEffect(() => {
+    function onSearch(e: Event) {
+      setSearch((e as CustomEvent<string>).detail ?? "");
+    }
+    window.addEventListener("brandforge-admin-search", onSearch as EventListener);
+    return () => window.removeEventListener("brandforge-admin-search", onSearch as EventListener);
+  }, []);
 
   const filtered = useMemo(
     () =>
@@ -62,26 +72,11 @@ export default function AdminProducts() {
 
   return (
     <div>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-black text-navy">Products</h1>
-          <p className="mt-1 max-w-2xl text-slate-600">
-            Add, edit, duplicate or delete products — every field, including
-            pricing tiers, specs and SEO. Products are saved in this browser
-            in v3 — Medusa will move them to the server. The storefront reads
-            this list, so changes show up on the site in the same browser.
-            The lengths, widths, attachments and colours buyers pick are
-            managed in{" "}
-            <Link href="/admin/options" className="font-bold text-forge underline">
-              Admin → Options
-            </Link>
-            .
-          </p>
-        </div>
-        <Link href="/admin/products/new" className="rounded-lg bg-forge px-5 py-3 font-bold text-white hover:bg-orange-600">
-          + Add New Product
-        </Link>
-      </div>
+      <AdminPageHeader
+        title="Products"
+        subtitle="Add, edit, duplicate or delete products — every field, including pricing tiers, specs and SEO. Products are saved in this browser — Medusa will move them to the server. The storefront reads this list, so changes show up on the site in the same browser. The lengths, widths, attachments and colours buyers pick are managed in Admin → Options."
+        actions={<Link href="/admin/products/new" className="rounded-lg bg-navy px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-slate-800">+ Add New Product</Link>}
+      />
 
       {notice && <p className="mt-4 rounded-lg bg-green-50 px-4 py-2 text-sm font-bold text-green-700">{notice}</p>}
 

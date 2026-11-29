@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import ProductForm from "@/components/admin/ProductForm";
+import { AdminPageHeader } from "@/components/admin/AdminUI";
 import {
   blankManagedProduct,
   loadManagedProducts,
@@ -15,11 +16,10 @@ export default function NewProductPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-black text-navy">Add New Product</h1>
-      <p className="mt-1 text-slate-600">
-        Fill in every field you need — pricing tiers, specs, SEO and image.
-        Save to publish it to the storefront in this browser.
-      </p>
+      <AdminPageHeader
+        title="Add New Product"
+        subtitle="Fill in every field you need — pricing tiers, specs, SEO and image. Save to publish it to the storefront in this browser."
+      />
       <div className="mt-6">
         <ProductForm
           initial={blankManagedProduct()}

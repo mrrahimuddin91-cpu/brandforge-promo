@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AdminPageHeader } from "@/components/admin/AdminUI";
 import {
   loadSettings,
   saveSettings,
@@ -75,11 +76,10 @@ export default function AdminSettings() {
 
   return (
     <div>
-      <h1 className="text-2xl font-black text-navy">Settings</h1>
-      <p className="mt-1 text-slate-600">
-        v1 browser settings — saved in this browser only. They are the store
-        defaults until the Medusa backend stores them on the server.
-      </p>
+      <AdminPageHeader
+        title="Settings"
+        subtitle="Store settings — saved in this browser only. They are the store defaults until the Medusa backend stores them on the server."
+      />
 
       <div className="mt-6 max-w-2xl space-y-4 rounded-xl border border-slate-200 bg-white p-5">
         <label className="block text-sm font-bold text-navy">

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { loadOrders, moneyOf, type Order } from "@/lib/admin";
+import { AdminPageHeader } from "@/components/admin/AdminUI";
 
 type CustomerRow = {
   name: string;
@@ -41,11 +42,10 @@ export default function AdminCustomers() {
 
   return (
     <div>
-      <h1 className="text-2xl font-black text-navy">Customers</h1>
-      <p className="mt-1 text-slate-600">
-        Derived from orders placed through checkout. There is no separate
-        customer signup in v2 — a customer appears here after their first order.
-      </p>
+      <AdminPageHeader
+        title="Customers"
+        subtitle="Derived from orders placed through checkout. There is no separate customer signup — a customer appears here after their first order."
+      />
       <div className="mt-6 overflow-x-auto rounded-xl border border-slate-200 bg-white">
         <table className="w-full min-w-[640px] text-left text-sm">
           <thead>
