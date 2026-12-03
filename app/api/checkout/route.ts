@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
-import { seedManagedProducts, unitPriceForManaged } from "@/lib/admin";
+import { unitPriceForManaged } from "@/lib/admin";
+import { getCatalogueProducts } from "@/lib/mongo-products";
 import { isPlausibleDeliveryOption } from "@/lib/delivery";
 import { seedConfigOptions } from "@/lib/options";
 import { shippingFor } from "@/lib/data";
@@ -58,7 +59,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "A valid email address is required." }, { status: 400 });
   }
 
-  const products = seedManagedProducts();
+  // v8.4: server price lookup is MongoDB-first (getCatalogueProducts
+  // falls back to the seeded catalogue when MongoDB is unconfigured,
+  // unreachable or empty), so a product that exists only in MongoDB
+  // is priceable here too — previously it was rejected as unknown.
+  const products = await getCatalogueProducts();
   // v6: the server cannot read the browser's admin options store, so the
   // cap uses the seeded options — an admin-added option with a bigger
   // add-on is honoured up to its seeded maximum; anything above the

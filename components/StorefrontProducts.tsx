@@ -15,6 +15,7 @@ import { useToday } from "@/lib/useToday";
 import {
   categorySlug,
   loadManagedProducts,
+  mergeMongoProducts,
   unitPriceForManaged,
   type ManagedProduct,
 } from "@/lib/admin";
@@ -24,9 +25,15 @@ import Configurator from "./Configurator";
 import { DeliveryOptionPicker } from "./DeliveryOptions";
 import { defaultDeliveryOption, deliveryDateFor, type DeliveryOption } from "@/lib/delivery";
 
-/** Managed products from the admin store (this browser). Server render = seed. */
+/** Managed products from the admin store (this browser). Server render = seed.
+ * v8.4: after mount, the client also fetches GET /api/products — which
+ * is MongoDB-first on the server — and merges it in (mergeMongoProducts:
+ * Mongo wins for unedited catalogue products, an admin edit made in
+ * this browser wins for its slug, admin-added products are kept). If
+ * MongoDB is unconfigured/empty/unreachable the API returns the seed
+ * catalogue, so the merge is a no-op and the store works as before. */
 export function useManagedProducts(): ManagedProduct[] {
-  const [products] = useState<ManagedProduct[]>(() => loadManagedProducts());
+  const [products, setProducts] = useState<ManagedProduct[]>(() => loadManagedProducts());
   const [, setTick] = useState(0);
   useEffect(() => {
     const refresh = () => setTick((t) => t + 1);
@@ -35,6 +42,22 @@ export function useManagedProducts(): ManagedProduct[] {
     return () => {
       window.removeEventListener("storage", refresh);
       window.removeEventListener("brandforge-products-changed", refresh);
+    };
+  }, []);
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/products", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !data || !Array.isArray(data.products) || data.products.length === 0) return;
+        setProducts((current) => mergeMongoProducts(current, data.products as ManagedProduct[]));
+      })
+      .catch(() => {
+        // MongoDB / API unavailable — the seed catalogue already shown
+        // stays in place; the store works without it.
+      });
+    return () => {
+      cancelled = true;
     };
   }, []);
   return products;
@@ -430,6 +453,10 @@ export function ProductDetail({ slug }: { slug: string }) {
           configurator already shows that promise under Add to Cart. */}
       <section className="mt-12">
         <h2 className="text-xl font-black text-navy">About this product</h2>
+        {product.imageDataUrl && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={product.imageDataUrl} alt={product.name} className="mt-4 max-w-md rounded-xl border border-slate-200 object-cover" />
+        )}
         <p className="mt-3 max-w-3xl text-lg text-slate-700">{product.description}</p>
         {product.bestFor.length > 0 && (
           <p className="mt-2 text-sm text-slate-600">Best for: {product.bestFor.join(" · ")}</p>

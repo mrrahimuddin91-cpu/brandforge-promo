@@ -1,14 +1,23 @@
 import { LANYARDS, getLanyard, money } from "@/lib/data";
-import { seedManagedProducts } from "@/lib/admin";
+import { getCatalogueProducts } from "@/lib/mongo-products";
 import { ProductDetail } from "@/components/StorefrontProducts";
 
-export function generateStaticParams() {
+export async function generateStaticParams() {
+  // MongoDB-first when it is reachable at build time, seed fallback
+  // when it is not (local builds have no MONGODB_URI).
+  try {
+    const products = await getCatalogueProducts();
+    const lanyards = products.filter((p) => p.category === "Lanyards");
+    if (lanyards.length > 0) return lanyards.map((p) => ({ slug: p.slug }));
+  } catch {
+    // Fall through to the seeded lanyard slugs below.
+  }
   return LANYARDS.map((p) => ({ slug: p.slug }));
 }
 
 export async function generateMetadata({ params }: PageProps<"/lanyards/[slug]">) {
   const { slug } = await params;
-  const managed = seedManagedProducts().find((p) => p.slug === slug);
+  const managed = (await getCatalogueProducts()).find((p) => p.slug === slug);
   if (managed) {
     return {
       title: managed.metaTitle || `${managed.name} — BrandForge Promo`,

@@ -1,5 +1,5 @@
 import { money } from "@/lib/data";
-import { seedManagedProducts } from "@/lib/admin";
+import { getCatalogueProducts } from "@/lib/mongo-products";
 import { ProductDetail } from "@/components/StorefrontProducts";
 
 // Admin-added products are only known at runtime (browser store), so this
@@ -13,7 +13,7 @@ export const instant = false;
 
 export async function generateMetadata({ params }: PageProps<"/products/[slug]">) {
   const { slug } = await params;
-  const product = seedManagedProducts().find((p) => p.slug === slug);
+  const product = (await getCatalogueProducts()).find((p) => p.slug === slug);
   if (!product) return { title: "Product not found — BrandForge Promo" };
   return {
     title: product.metaTitle || `${product.name} — BrandForge Promo`,

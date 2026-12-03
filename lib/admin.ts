@@ -359,6 +359,17 @@ export function productUrl(p: ManagedProduct): string {
   return p.category === "Lanyards" ? `/lanyards/${p.slug}` : `/products/${p.slug}`;
 }
 
+// Product photos (original AI product shots in /public/products/, Dec 1 2026).
+// imageDataUrl doubles as the display-image URL: ProductCard renders it as
+// an <img src> when set, falling back to the SVG placeholder otherwise.
+// Add a new entry here when the next batch of photos is generated.
+export const PRODUCT_IMAGES: Record<string, string> = {
+  "dye-sublimation": "/products/dye-sublimation.webp",
+  "cord-lanyards": "/products/cord-lanyards.webp",
+  "silicone-wristbands": "/products/debossed-silicone-wristbands.webp",
+  "enamel-pin": "/products/soft-enamel-pin.webp",
+};
+
 export function seedManagedProducts(): ManagedProduct[] {
   const lanyards = LANYARDS.map((p, i) => {
     const tiers = [...p.tiers].sort((a, b) => a.qty - b.qty);
@@ -390,7 +401,7 @@ export function seedManagedProducts(): ManagedProduct[] {
       ogTitle: `${p.name} — BrandForge Promo`,
       ogDescription: p.description,
       badge: i === 0 ? "Bestseller" : "",
-      imageDataUrl: "",
+      imageDataUrl: PRODUCT_IMAGES[p.slug] ?? "",
     };
   });
   // v8: the full catalogue (80 products, 12 categories). Non-lanyards use
@@ -425,7 +436,7 @@ export function seedManagedProducts(): ManagedProduct[] {
       ogTitle: `${p.name} — BrandForge Promo`,
       ogDescription: p.description,
       badge: "",
-      imageDataUrl: "",
+      imageDataUrl: PRODUCT_IMAGES[p.slug] ?? "",
     };
   });
   return [...lanyards, ...catalog];
@@ -503,10 +514,25 @@ export function loadManagedProducts(): ManagedProduct[] {
     // product the admin deliberately deleted will reappear once, on this
     // upgrade; deleting it again after that keeps it deleted.
     const seeded = seedManagedProducts();
+    const seedBySlug = new Map(seeded.map((p) => [p.slug, p]));
     const have = new Set(stored.map((p) => p.slug));
     const missing = seeded.filter((p) => !have.has(p.slug));
-    if (missing.length === 0) return stored;
-    const merged = [...stored, ...missing];
+    // Backfill product photos into browsers that seeded before photos
+    // existed: only fills a blank image, never overwrites an admin upload.
+    let changed = false;
+    const backfilled = stored.map((p) => {
+      const seed = seedBySlug.get(p.slug);
+      if (seed && !p.imageDataUrl && seed.imageDataUrl) {
+        changed = true;
+        return { ...p, imageDataUrl: seed.imageDataUrl };
+      }
+      return p;
+    });
+    if (missing.length === 0) {
+      if (changed) writeJson(PRODUCTS_V3_KEY, backfilled);
+      return backfilled;
+    }
+    const merged = [...backfilled, ...missing];
     writeJson(PRODUCTS_V3_KEY, merged);
     return merged;
   }
@@ -517,6 +543,59 @@ export function loadManagedProducts(): ManagedProduct[] {
 
 export function saveManagedProducts(products: ManagedProduct[]) {
   writeJson(PRODUCTS_V3_KEY, products);
+}
+
+/**
+ * Merge MongoDB products into the browser's product list (v8.4).
+ * MongoDB is the catalogue source of truth, but an admin edit made in
+ * THIS browser (localStorage) must not be silently overwritten by it:
+ * - a local product identical to its seed template is unedited, so the
+ *   Mongo version wins (price/name/tiers from the database);
+ * - a local product that differs from its seed template was edited in
+ *   the admin, so the local version wins for that slug;
+ * - a local product with no Mongo counterpart (admin-added, or Mongo
+ *   not seeded yet) is kept;
+ * - a Mongo product with no local counterpart is added.
+ * A product the admin deleted in this browser reappears from Mongo on
+ * the next load (same as the v8 catalogue upgrade) — deleting it again
+ * in the admin keeps it deleted only until the next Mongo merge, so
+ * deletions belong in MongoDB once it is the source of truth.
+ * The merged list is in-memory only: it is NOT written back to
+ * localStorage, or the Mongo values would become "local edits" and
+ * block every later Mongo update.
+ */
+function seedKeyFields(p: ManagedProduct) {
+  return JSON.stringify({
+    name: p.name,
+    fromPrice: p.fromPrice,
+    minQty: p.minQty,
+    tiers: [...p.tiers].sort((a, b) => a.qty - b.qty),
+    status: p.status,
+    description: p.description,
+    material: p.material,
+    printMethod: p.printMethod,
+    imageDataUrl: p.imageDataUrl,
+    bestFor: p.bestFor,
+  });
+}
+
+export function mergeMongoProducts(
+  local: ManagedProduct[],
+  mongo: ManagedProduct[],
+): ManagedProduct[] {
+  if (!mongo || mongo.length === 0) return local;
+  const seedBySlug = new Map(seedManagedProducts().map((p) => [p.slug, p]));
+  const localBySlug = new Map(local.map((p) => [p.slug, p]));
+  const merged = mongo.map((m) => {
+    const l = localBySlug.get(m.slug);
+    if (!l) return m;
+    const seed = seedBySlug.get(m.slug);
+    // Unedited (identical to seed) -> Mongo wins. Edited -> local wins.
+    if (seed && seedKeyFields(l) === seedKeyFields(seed)) return m;
+    return l;
+  });
+  const mongoSlugs = new Set(mongo.map((p) => p.slug));
+  return [...merged, ...local.filter((p) => !mongoSlugs.has(p.slug))];
 }
 
 export function resetManagedProducts(): ManagedProduct[] {
