@@ -1,23 +1,27 @@
 import { LANYARDS, getLanyard, money } from "@/lib/data";
-import { getCatalogueProducts } from "@/lib/mongo-products";
+import { seedManagedProducts } from "@/lib/admin";
 import { ProductDetail } from "@/components/StorefrontProducts";
 
-export async function generateStaticParams() {
-  // MongoDB-first when it is reachable at build time, seed fallback
-  // when it is not (local builds have no MONGODB_URI).
-  try {
-    const products = await getCatalogueProducts();
-    const lanyards = products.filter((p) => p.category === "Lanyards");
-    if (lanyards.length > 0) return lanyards.map((p) => ({ slug: p.slug }));
-  } catch {
-    // Fall through to the seeded lanyard slugs below.
-  }
+export function generateStaticParams() {
+  // Static seed slugs ONLY — never MongoDB here. With cacheComponents
+  // enabled, a MongoDB driver call is uncached runtime data and fails
+  // prerendering (this broke the v8.4 Netlify build, Dec 3: "encountered
+  // uncached or runtime data in generateMetadata()" on
+  // /lanyards/dye-sublimation). The runtime page is a client component
+  // that fetches /api/products, so a Mongo-only lanyard still renders on
+  // demand — dynamicParams defaults to true, so slugs outside this list
+  // are rendered at request time instead of prerendered.
   return LANYARDS.map((p) => ({ slug: p.slug }));
 }
 
 export async function generateMetadata({ params }: PageProps<"/lanyards/[slug]">) {
+  // Static seed data ONLY — same reason as generateStaticParams above.
+  // seedManagedProducts() is a pure function over the constants in
+  // lib/data.ts: no I/O, no env vars, no database. MongoDB-first product
+  // data is served at request time by the client ProductDetail via
+  // /api/products; the <head> metadata does not need it.
   const { slug } = await params;
-  const managed = (await getCatalogueProducts()).find((p) => p.slug === slug);
+  const managed = seedManagedProducts().find((p) => p.slug === slug);
   if (managed) {
     return {
       title: managed.metaTitle || `${managed.name} — BrandForge Promo`,
