@@ -15,16 +15,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ORDER_STATUSES,
-  addOrder,
   generateOrderRef,
   loadManagedProducts,
   unitPriceForManaged,
-  updateOrder,
   type ManagedProduct,
   type Order,
   type OrderItem,
   type OrderStatus,
 } from "@/lib/admin";
+import { addOrderEverywhere, updateOrderEverywhere } from "@/lib/storeApi";
 import { formatShortDate, money, shippingFor } from "@/lib/data";
 import {
   activeDeliveryOptions,
@@ -357,7 +356,7 @@ export default function OrderForm({
         source: "admin",
         notes: notes.trim() || undefined,
       };
-      addOrder(order);
+      addOrderEverywhere(order);
       router.push(`/admin/orders/${ref}`);
       return;
     }
@@ -368,7 +367,7 @@ export default function OrderForm({
       initial.paymentStatus === "paid" && round2(total) !== round2(initial.total)
         ? `Total changed from ${money(initial.total)} to ${money(total)} after payment.`
         : initial.totalChangedNote;
-    updateOrder(initial.ref, {
+    updateOrderEverywhere(initial.ref, {
       name: name.trim(),
       email: email.trim(),
       company: company.trim(),

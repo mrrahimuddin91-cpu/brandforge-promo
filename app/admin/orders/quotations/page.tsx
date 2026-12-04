@@ -1,9 +1,10 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { loadOrders, type Order } from "@/lib/admin";
+import { fetchMongoOrders, mergeMongoOrders } from "@/lib/storeApi";
 import OrderDocument from "@/components/admin/OrderDocument";
 import { AdminButton, AdminCard, AdminEmptyState, AdminPageHeader } from "@/components/admin/AdminUI";
 
@@ -16,7 +17,19 @@ function BulkQuotationsInner() {
     .split(",")
     .map((r) => r.trim())
     .filter(Boolean);
-  const [orders] = useState<Order[]>(() => loadOrders());
+  const [orders, setOrders] = useState<Order[]>(() => loadOrders());
+
+  // v8.5: bulk documents also cover orders that live only in MongoDB.
+  useEffect(() => {
+    let cancelled = false;
+    void fetchMongoOrders().then((mongo) => {
+      if (cancelled || !mongo) return;
+      setOrders((current) => mergeMongoOrders(current, mongo));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const found = refs
     .map((ref) => orders.find((o) => o.ref === ref))
     .filter((o): o is Order => Boolean(o));
@@ -53,7 +66,7 @@ function BulkQuotationsInner() {
       </div>
       {missing.length > 0 && (
         <p className="no-print mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          Not found in this browser: {missing.join(", ")}. Only the {found.length} order(s) below will print.
+          Not found in the store database or this browser: {missing.join(", ")}. Only the {found.length} order(s) below will print.
         </p>
       )}
       <div className="space-y-6">

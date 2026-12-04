@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { unitPriceForManaged } from "@/lib/admin";
 import { getCatalogueProducts } from "@/lib/mongo-products";
+import { getMongoConfigOptions } from "@/lib/mongo-store";
 import { isPlausibleDeliveryOption } from "@/lib/delivery";
 import { seedConfigOptions } from "@/lib/options";
 import { shippingFor } from "@/lib/data";
@@ -64,15 +65,18 @@ export async function POST(req: Request) {
   // unreachable or empty), so a product that exists only in MongoDB
   // is priceable here too — previously it was rejected as unknown.
   const products = await getCatalogueProducts();
-  // v6: the server cannot read the browser's admin options store, so the
-  // cap uses the seeded options — an admin-added option with a bigger
-  // add-on is honoured up to its seeded maximum; anything above the
-  // seeded cap still fails the check (admin changes reach the server
-  // with Medusa). Note: with the seeded values the cap is $0.35.
+  // v8.5: the server cannot read the browser's admin options store, so
+  // the cap uses the MongoDB configurator options when they exist (the
+  // admin writes them there), falling back to the seeded options — an
+  // admin-added option with a bigger add-on is honoured up to its
+  // MongoDB maximum; anything above that cap still fails the check.
+  // With the seeded values the cap is $0.35.
+  const mongoOptions = await getMongoConfigOptions();
   const seededOptions = seedConfigOptions();
+  const effectiveOptions = mongoOptions && mongoOptions.length > 0 ? mongoOptions : seededOptions;
   const maxAddOn =
-    Math.max(0, ...seededOptions.filter((o) => o.group === "widths").map((o) => o.add)) +
-    Math.max(0, ...seededOptions.filter((o) => o.group === "attachments").map((o) => o.add));
+    Math.max(0, ...effectiveOptions.filter((o) => o.group === "widths").map((o) => o.add)) +
+    Math.max(0, ...effectiveOptions.filter((o) => o.group === "attachments").map((o) => o.add));
   const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [];
   let productsSubtotal = 0;
 

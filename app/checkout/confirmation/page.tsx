@@ -1,10 +1,11 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { formatShortDate, money } from "@/lib/data";
-import { loadOrders } from "@/lib/admin";
+import { loadOrders, type Order } from "@/lib/admin";
+import { fetchMongoOrder } from "@/lib/storeApi";
 
 /**
  * v6.4 — Pay Later confirmation, one-time and idempotent.
@@ -26,7 +27,33 @@ import { loadOrders } from "@/lib/admin";
 function ConfirmationInner() {
   const searchParams = useSearchParams();
   const ref = searchParams.get("ref") ?? "";
-  const order = ref ? loadOrders().find((o) => o.ref === ref) : undefined;
+  // v8.5: the order may live in MongoDB (placed on another device) —
+  // fetch it there when this browser has no local copy.
+  const [order, setOrder] = useState<Order | undefined>(() =>
+    ref ? loadOrders().find((o) => o.ref === ref) : undefined,
+  );
+  const [checkedApi, setCheckedApi] = useState(false);
+  useEffect(() => {
+    if (!ref || order) return;
+    let cancelled = false;
+    void fetchMongoOrder(ref).then((mongo) => {
+      if (cancelled) return;
+      if (mongo) setOrder(mongo);
+      setCheckedApi(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [ref, order]);
+
+  if (ref && !order && !checkedApi) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-16 text-center">
+        <h1 className="text-3xl font-black text-navy">Finding your order…</h1>
+        <p className="mt-3 text-slate-600">Checking the store database — this takes a few seconds.</p>
+      </div>
+    );
+  }
 
   if (!ref || !order) {
     return (

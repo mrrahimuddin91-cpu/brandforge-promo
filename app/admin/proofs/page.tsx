@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { loadOrders, moneyOf, updateOrderStatus, type Order } from "@/lib/admin";
+import { loadOrders, moneyOf, type Order } from "@/lib/admin";
+import { fetchMongoOrders, mergeMongoOrders, updateOrderStatusEverywhere } from "@/lib/storeApi";
 import { AdminPageHeader } from "@/components/admin/AdminUI";
 
 export default function AdminProofs() {
@@ -12,10 +13,22 @@ export default function AdminProofs() {
     setOrders(loadOrders());
   }
 
+  // v8.5: proofs also cover orders that live in MongoDB.
+  useEffect(() => {
+    let cancelled = false;
+    void fetchMongoOrders().then((mongo) => {
+      if (cancelled || !mongo) return;
+      setOrders((current) => mergeMongoOrders(current, mongo));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const awaiting = orders.filter((o) => o.status === "New" || o.status === "Proof Sent");
 
   function mark(ref: string, status: "Proof Sent" | "Proof Approved") {
-    updateOrderStatus(ref, status);
+    updateOrderStatusEverywhere(ref, status);
     refresh();
   }
 

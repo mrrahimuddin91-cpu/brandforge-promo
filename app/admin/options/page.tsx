@@ -19,6 +19,11 @@ import {
 } from "@/lib/admin";
 import { money } from "@/lib/data";
 import { AdminCard, AdminCardHeader, AdminPageHeader } from "@/components/admin/AdminUI";
+import {
+  fetchMongoConfigOptions,
+  mergeMongoConfigOptions,
+  saveConfigOptionsToApi,
+} from "@/lib/storeApi";
 
 /**
  * Admin → Options (v7.3). Every configurator choice — lengths, widths,
@@ -210,11 +215,29 @@ export default function AdminOptions() {
     prevOptionsRef.current = new Map(next.map((o) => [o.id, o.label]));
   }
 
-  /** Persist one set of options + keep products in step. */
+  /** Persist one set of options + keep products in step. v8.5: also
+   * writes to MongoDB, so the configurator on every device sees them. */
   function persist(next: ConfigOption[]) {
     saveConfigOptions(next);
+    void saveConfigOptionsToApi(next);
     pruneProductsAfterSave(next);
   }
+
+  // v8.5: options also live in MongoDB — fetch them after mount and
+  // merge (MongoDB wins when this browser still holds the untouched
+  // seeded options; an edit made in this browser wins). The merge
+  // triggers the debounced auto-save below, which writes the merged
+  // list back to both stores.
+  useEffect(() => {
+    let cancelled = false;
+    void fetchMongoConfigOptions().then((mongo) => {
+      if (cancelled || !mongo) return;
+      setOptions((current) => mergeMongoConfigOptions(current, mongo));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // v6.1 auto-save: every change is written to localStorage (debounced,
   // only when the options are valid — e.g. not while a new option's
@@ -281,7 +304,7 @@ export default function AdminOptions() {
     <div>
       <AdminPageHeader
         title="Configurator options"
-        subtitle="Everything a buyer picks in Step 1 (and Step 4, imprint colour) of the configurator lives here. Add a new length, width, attachment or colour, change its price add-on, or delete one — changes save automatically, so you can leave this page straight away. A new option then appears in the product edit form (unticked) — tick it there to offer it on that product. Saved in this browser only — options become server-wide with the Medusa backend."
+        subtitle="Everything a buyer picks in Step 1 (and Step 4, imprint colour) of the configurator lives here. Add a new length, width, attachment or colour, change its price add-on, or delete one — changes save automatically, so you can leave this page straight away. A new option then appears in the product edit form (unticked) — tick it there to offer it on that product. Saved in the store database, so every device sees the same options — this browser keeps a copy as fallback."
       />
 
       <div className="mt-6 grid items-start gap-5 lg:grid-cols-[280px_1fr]">
@@ -335,7 +358,7 @@ export default function AdminOptions() {
           </nav>
 
           <div className="border-t border-slate-100 px-5 py-4 text-xs leading-relaxed text-slate-500">
-            <p className="font-bold text-slate-700">✓ Saved automatically in this browser.</p>
+            <p className="font-bold text-slate-700">✓ Saved automatically in the store database.</p>
             <p className="mt-1">
               A new option appears in the product edit form unticked — tick it there to offer it on
               that product.

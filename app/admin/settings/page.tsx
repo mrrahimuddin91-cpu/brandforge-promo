@@ -3,16 +3,18 @@
 import { useEffect, useState } from "react";
 import { AdminPageHeader } from "@/components/admin/AdminUI";
 import {
+  DEFAULT_SETTINGS,
   loadSettings,
   saveSettings,
   type StoreSettings,
 } from "@/lib/admin";
+import { fetchMongoSettings, saveSettingsToApi } from "@/lib/storeApi";
 
 const NOT_IN_V2 = [
   "Real authentication — the admin password is a client-side demo gate, not production security.",
-  "Server order storage — orders live in this browser only (localStorage).",
+  "Server order storage — orders now also live in MongoDB (v8.5); orders placed before the switch still live only in the browser they were placed in.",
   "Email sending — proofs, order confirmations and tracking emails are not sent automatically yet.",
-  "Medusa backend — products, orders, customers and pricing are not yet in a database.",
+  "Medusa backend — products, orders, customers, delivery and configurator options are now in MongoDB (v8.5); real auth and email sending are still to come.",
   "Search, customer accounts, reviews and reseller / drop-ship accounts.",
 ];
 
@@ -38,8 +40,32 @@ export default function AdminSettings() {
     checkStripe();
   }, []);
 
+  // v8.5: settings also live in MongoDB — fetch them after mount. The
+  // database wins when this browser still holds the untouched defaults;
+  // otherwise the settings edited in this browser stay.
+  useEffect(() => {
+    let cancelled = false;
+    void fetchMongoSettings().then((mongo) => {
+      if (cancelled || !mongo) return;
+      setSettings((current) => {
+        const untouched =
+          current.storeName === DEFAULT_SETTINGS.storeName &&
+          current.contactEmail === DEFAULT_SETTINGS.contactEmail &&
+          current.freeShippingThreshold === DEFAULT_SETTINGS.freeShippingThreshold &&
+          current.supportNote === DEFAULT_SETTINGS.supportNote &&
+          current.stripePublishableKey === DEFAULT_SETTINGS.stripePublishableKey &&
+          current.stripeMode === DEFAULT_SETTINGS.stripeMode;
+        return untouched ? mongo : current;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   function save() {
     saveSettings(settings);
+    void saveSettingsToApi(settings);
     setSaved(true);
   }
 
@@ -78,7 +104,7 @@ export default function AdminSettings() {
     <div>
       <AdminPageHeader
         title="Settings"
-        subtitle="Store settings — saved in this browser only. They are the store defaults until the Medusa backend stores them on the server."
+        subtitle="Store settings — saved in the store database, so every device sees the same settings. This browser keeps a copy as fallback."
       />
 
       <div className="mt-6 max-w-2xl space-y-4 rounded-xl border border-slate-200 bg-white p-5">
@@ -123,7 +149,7 @@ export default function AdminSettings() {
           <button type="button" onClick={save} className="rounded-lg bg-forge px-6 py-3 font-bold text-white hover:bg-orange-600">
             Save settings
           </button>
-          {saved && <span className="text-sm font-bold text-green-700">Saved in this browser.</span>}
+          {saved && <span className="text-sm font-bold text-green-700">Saved in the store database.</span>}
         </div>
       </div>
 
@@ -230,7 +256,7 @@ export default function AdminSettings() {
           <button type="button" onClick={save} className="rounded-lg bg-forge px-6 py-3 font-bold text-white hover:bg-orange-600">
             Save payment settings
           </button>
-          {saved && <span className="text-sm font-bold text-green-700">Saved in this browser.</span>}
+          {saved && <span className="text-sm font-bold text-green-700">Saved in the store database.</span>}
         </div>
       </div>
 

@@ -1,17 +1,20 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   ORDER_STATUSES,
   loadOrders,
   moneyOf,
-  updateOrder,
-  updateOrderStatus,
   type Order,
   type OrderStatus,
 } from "@/lib/admin";
+import {
+  fetchMongoOrder,
+  updateOrderEverywhere,
+  updateOrderStatusEverywhere,
+} from "@/lib/storeApi";
 import { buildPayLink } from "@/lib/payLink";
 import { deliveryDateFor, loadDeliveryOptions } from "@/lib/delivery";
 import {
@@ -38,6 +41,20 @@ export default function AdminOrderDetail() {
   function refresh() {
     setOrders(loadOrders());
   }
+
+  // v8.5: the order may live only in MongoDB (placed on another device)
+  // — fetch it there when this browser has no local copy.
+  useEffect(() => {
+    if (loadOrders().some((o) => o.ref === ref)) return;
+    let cancelled = false;
+    void fetchMongoOrder(ref).then((mongo) => {
+      if (cancelled || !mongo) return;
+      setOrders((current) => (current.some((o) => o.ref === ref) ? current : [...current, mongo]));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [ref]);
 
   const order = orders.find((o) => o.ref === ref) ?? null;
   const payLink = order ? buildPayLink(order) : "";
@@ -70,13 +87,13 @@ export default function AdminOrderDetail() {
   }
 
   function markPaidManually(o: Order) {
-    updateOrder(o.ref, { paymentStatus: "paid", paymentNote: "Marked paid manually" });
+    updateOrderEverywhere(o.ref, { paymentStatus: "paid", paymentNote: "Marked paid manually" });
     refresh();
   }
 
   function changeStatus(status: OrderStatus) {
     if (!order) return;
-    updateOrderStatus(order.ref, status);
+    updateOrderStatusEverywhere(order.ref, status);
     refresh();
   }
 
@@ -84,7 +101,7 @@ export default function AdminOrderDetail() {
     const option = loadDeliveryOptions().find((x) => x.id === optionId);
     if (!option) return;
     const arrives = deliveryDateFor(option, new Date(o.date));
-    updateOrder(o.ref, {
+    updateOrderEverywhere(o.ref, {
       deliveryOptionId: option.id,
       deliveryLabel: option.label,
       deliveryDays: option.days,
@@ -104,13 +121,13 @@ export default function AdminOrderDetail() {
         <div className="mt-4">
           <AdminPageHeader
             title="Order not found"
-            subtitle={`There is no order ${ref} in this browser. Orders live in the browser where they were placed until the Medusa backend arrives — check you are in the same browser, or go back to the orders list.`}
+            subtitle={`There is no order ${ref} in the store database or in this browser. It may have been placed before the database switch, in a different browser — check that browser, or go back to the orders list.`}
           />
         </div>
         <AdminCard className="mt-6">
           <AdminEmptyState
             title={`Order ${ref} not found`}
-            body="It may have been deleted, or it was placed in a different browser. Orders are saved in this browser only in v7."
+            body="It may have been deleted, or it was placed in a different browser before the database switch."
             action={<AdminButton href="/admin/orders">Back to orders</AdminButton>}
           />
         </AdminCard>
@@ -251,7 +268,7 @@ export default function AdminOrderDetail() {
             </ol>
             <p className="mt-2 text-xs text-slate-500">
               The link carries the order with it, so it works on the customer&apos;s phone or
-              any browser — orders are saved in this browser only until Medusa.
+              any browser — the order is now stored in the store database as well.
             </p>
             <div className="mt-3 flex flex-col gap-2 sm:flex-row">
               <input

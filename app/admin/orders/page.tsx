@@ -8,10 +8,14 @@ import {
   loadOrders,
   moneyOf,
   ordersAreSamples,
-  updateOrderStatus,
   type Order,
   type OrderStatus,
 } from "@/lib/admin";
+import {
+  fetchMongoOrders,
+  mergeMongoOrders,
+  updateOrderStatusEverywhere,
+} from "@/lib/storeApi";
 import { buildPayLink } from "@/lib/payLink";
 import {
   AdminButton,
@@ -55,6 +59,21 @@ export default function AdminOrders() {
     setOrders(loadOrders());
     setSamples(ordersAreSamples());
   }
+
+  // v8.5: orders now also live in MongoDB — fetch them after mount and
+  // merge them in (MongoDB wins for a ref it has; orders that exist only
+  // in this browser, e.g. placed before the MongoDB switch, are kept).
+  // If MongoDB is unconfigured/unreachable the list stays local-only.
+  useEffect(() => {
+    let cancelled = false;
+    void fetchMongoOrders().then((mongo) => {
+      if (cancelled || !mongo) return;
+      setOrders((current) => mergeMongoOrders(current, mongo));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Real orders only for the status counts (v7 Dashboard rule: samples are
   // never counted as real). Samples get their own, clearly labelled chip.
@@ -118,7 +137,7 @@ export default function AdminOrders() {
   }
 
   function changeOneStatus(ref: string, status: OrderStatus) {
-    updateOrderStatus(ref, status);
+    updateOrderStatusEverywhere(ref, status);
     setMenu(null);
     refresh();
   }
@@ -128,7 +147,7 @@ export default function AdminOrders() {
     if (bulkStatus === "Cancelled" && !window.confirm(`Cancel ${selected.length} selected order(s)? This cannot be undone from the bulk bar.`)) {
       return;
     }
-    selected.forEach((ref) => updateOrderStatus(ref, bulkStatus));
+    selected.forEach((ref) => updateOrderStatusEverywhere(ref, bulkStatus));
     setBulkMsg(`Status updated to “${bulkStatus}” for ${selected.length} order(s).`);
     setSelected([]);
     refresh();
@@ -156,7 +175,7 @@ export default function AdminOrders() {
     <div>
       <AdminPageHeader
         title="Orders"
-        subtitle="Every order placed through checkout — and every order created here in the admin — in this browser. Click a row to open the order on its own page — its proof and payment link live there."
+        subtitle="Every order placed through checkout — and every order created here in the admin — now in the store database, so they show on any device. Orders placed before the database switch still live only in the browser they were placed in. Click a row to open the order on its own page — its proof and payment link live there."
         actions={
           <>
             {samples && orders.length > 0 && (

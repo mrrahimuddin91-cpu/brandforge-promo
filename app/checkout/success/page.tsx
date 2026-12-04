@@ -4,7 +4,8 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { formatShortDate, money } from "@/lib/data";
-import { loadOrders, updateOrder } from "@/lib/admin";
+import { loadOrders } from "@/lib/admin";
+import { fetchMongoOrder, updateOrderEverywhere } from "@/lib/storeApi";
 
 type VerifyResult = {
   paid?: boolean;
@@ -27,17 +28,23 @@ function SuccessInner() {
     if (!sessionId) return;
     fetch(`/api/checkout/verify?session_id=${encodeURIComponent(sessionId)}`)
       .then((r) => r.json())
-      .then((data: VerifyResult) => {
+      .then(async (data: VerifyResult) => {
         setResult(data);
         if (data.paid) {
           // Mark the matching order Paid (linked by Stripe session id,
           // saved on the order before the buyer left for Stripe — or, for
           // a /pay/<ref> payment link, by the order ref in Stripe metadata,
           // since the customer may have paid on another device).
-          const orders = loadOrders();
-          const match =
-            orders.find((o) => o.stripeSessionId === sessionId) ??
-            (data.orderRef ? orders.find((o) => o.ref === data.orderRef) : undefined);
+          // v8.5: the order may live only in MongoDB (paid on another
+          // device) — fetch it there when this browser has no local copy,
+          // and patch MongoDB as well as the local store.
+          const localOrders = loadOrders();
+          let match =
+            localOrders.find((o) => o.stripeSessionId === sessionId) ??
+            (data.orderRef ? localOrders.find((o) => o.ref === data.orderRef) : undefined);
+          if (!match && data.orderRef) {
+            match = (await fetchMongoOrder(data.orderRef)) ?? undefined;
+          }
           if (match) {
             // Keep a "Proof Approved" order at that status — payment does
             // not send it backwards. New / Awaiting payment orders move to
@@ -46,7 +53,7 @@ function SuccessInner() {
               match.status === "New" || match.status === "Awaiting payment"
                 ? "Proof Sent"
                 : match.status;
-            updateOrder(match.ref, {
+            updateOrderEverywhere(match.ref, {
               paymentStatus: "paid",
               status: nextStatus,
               stripeSessionId: sessionId,

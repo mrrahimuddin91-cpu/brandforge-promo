@@ -2,14 +2,20 @@ import { NextResponse } from "next/server";
 import { ADMIN_PASSWORD } from "@/lib/admin";
 import { isMongoConfigured } from "@/lib/mongo";
 import { seedMongoProducts } from "@/lib/mongo-products";
+import { seedMongoStore } from "@/lib/mongo-store";
 
 // One-time / re-runnable seed (v8.4). Runs ON Netlify, where
 // MONGODB_URI already lives, so the connection string never has to
 // leave Netlify, enter chat, or be typed into a shell anywhere else.
 //   POST /api/seed  {"secret": "<admin password>"}
-//   -> {ok: true, upserted, updated, total}   (total = products in MongoDB)
+//   -> {ok: true, upserted, updated, total, deliveryOptions, configOptions}
 // Upserts the seeded catalogue (111 products + tier pricing) by slug,
-// so re-running it is safe and never creates duplicates.
+// so re-running it is safe and never creates duplicates. Delivery and
+// configurator options are seeded only when their collections are EMPTY,
+// so re-running never overwrites an admin change made in MongoDB.
+// Orders are never seeded: sample orders stay local-only by design, and
+// real orders live only in the buyer's browser until placed through the
+// MongoDB checkout.
 //
 // Protection — demo-grade, same as the admin gate: the secret is the
 // existing admin password (ADMIN_PASSWORD, "brandforge-admin") unless a
@@ -37,7 +43,15 @@ export async function POST(req: Request) {
   }
   try {
     const { upserted, updated, total } = await seedMongoProducts();
-    return NextResponse.json({ ok: true, upserted, updated, total });
+    const store = await seedMongoStore();
+    return NextResponse.json({
+      ok: true,
+      upserted,
+      updated,
+      total,
+      deliveryOptions: store.deliveryOptions,
+      configOptions: store.configOptions,
+    });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Seeding failed.";
     return NextResponse.json({ ok: false, error: message }, { status: 502 });

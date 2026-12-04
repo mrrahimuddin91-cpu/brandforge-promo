@@ -11,10 +11,14 @@ import {
   type DeliveryOption,
 } from "@/lib/delivery";
 import { formatShortDate, money } from "@/lib/data";
+import { fetchMongoDeliveryOptions, mergeMongoDeliveryOptions } from "@/lib/storeApi";
 
-/** Delivery options from the admin store (this browser). Server render = defaults. */
+/** Delivery options from the admin store (this browser). Server render = defaults.
+ * v8.5: after mount, also fetches GET /api/delivery-options (MongoDB-first)
+ * and merges it in — MongoDB wins when this browser still holds the
+ * untouched defaults; an admin edit made in this browser wins. */
 export function useDeliveryOptions(): DeliveryOption[] {
-  const [options] = useState<DeliveryOption[]>(() => loadDeliveryOptions());
+  const [options, setOptions] = useState<DeliveryOption[]>(() => loadDeliveryOptions());
   const [, setTick] = useState(0);
   useEffect(() => {
     const refresh = () => setTick((t) => t + 1);
@@ -23,6 +27,16 @@ export function useDeliveryOptions(): DeliveryOption[] {
     return () => {
       window.removeEventListener("storage", refresh);
       window.removeEventListener("brandforge-delivery-changed", refresh);
+    };
+  }, []);
+  useEffect(() => {
+    let cancelled = false;
+    void fetchMongoDeliveryOptions().then((mongo) => {
+      if (cancelled || !mongo) return;
+      setOptions((current) => mergeMongoDeliveryOptions(current, mongo));
+    });
+    return () => {
+      cancelled = true;
     };
   }, []);
   return options;

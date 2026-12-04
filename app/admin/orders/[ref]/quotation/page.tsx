@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { loadOrders, type Order } from "@/lib/admin";
+import { fetchMongoOrder } from "@/lib/storeApi";
 import OrderDocument from "@/components/admin/OrderDocument";
 import { AdminButton, AdminCard, AdminEmptyState, AdminPageHeader } from "@/components/admin/AdminUI";
 
@@ -12,16 +13,28 @@ import { AdminButton, AdminCard, AdminEmptyState, AdminPageHeader } from "@/comp
 export default function AdminOrderQuotation() {
   const params = useParams<{ ref: string }>();
   const ref = params.ref;
-  const [order] = useState<Order | null>(() => loadOrders().find((o) => o.ref === ref) ?? null);
+  const [order, setOrder] = useState<Order | null>(() => loadOrders().find((o) => o.ref === ref) ?? null);
+
+  // v8.5: the order may live only in MongoDB (placed on another device).
+  useEffect(() => {
+    if (order) return;
+    let cancelled = false;
+    void fetchMongoOrder(ref).then((mongo) => {
+      if (!cancelled && mongo) setOrder(mongo);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [order, ref]);
 
   if (!order) {
     return (
       <div>
-        <AdminPageHeader title="Quotation not found" subtitle={`There is no order ${ref} in this browser.`} />
+        <AdminPageHeader title="Quotation not found" subtitle={`There is no order ${ref} in the store database or in this browser.`} />
         <AdminCard className="mt-6">
           <AdminEmptyState
             title={`Order ${ref} not found`}
-            body="It may have been deleted, or it was placed in a different browser. Orders are saved in this browser only."
+            body="It may have been deleted, or it was placed in a different browser before the database switch."
             action={<AdminButton href="/admin/orders">Back to orders</AdminButton>}
           />
         </AdminCard>

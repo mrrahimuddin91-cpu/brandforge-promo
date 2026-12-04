@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   clearSampleOrders,
@@ -11,6 +11,7 @@ import {
   type Order,
 } from "@/lib/admin";
 import { buildPayLink } from "@/lib/payLink";
+import { fetchMongoOrders, mergeMongoOrders } from "@/lib/storeApi";
 import {
   AdminButton,
   AdminCard,
@@ -47,6 +48,19 @@ export default function AdminDashboard() {
   const [orders, setOrders] = useState<Order[]>(() => loadOrders());
   const [samples, setSamples] = useState(() => ordersAreSamples());
   const [copiedRef, setCopiedRef] = useState<string | null>(null);
+
+  // v8.5: orders also live in MongoDB — fetch and merge them in, so the
+  // KPIs, chart and recent orders cover orders placed on any device.
+  useEffect(() => {
+    let cancelled = false;
+    void fetchMongoOrders().then((mongo) => {
+      if (cancelled || !mongo) return;
+      setOrders((current) => mergeMongoOrders(current, mongo));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const realOrders = useMemo(() => orders.filter((o) => !o.isSample), [orders]);
   const sampleOrders = useMemo(() => orders.filter((o) => o.isSample), [orders]);

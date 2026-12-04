@@ -7,7 +7,11 @@ import { useCart } from "@/lib/cart";
 import { formatShortDate, money, orderByDate, shippingFor, toDateInputValue } from "@/lib/data";
 import { deliveryDateFor } from "@/lib/delivery";
 import { useToday } from "@/lib/useToday";
-import { addOrder, updateOrder, type Order } from "@/lib/admin";
+import { addOrder, type Order } from "@/lib/admin";
+import {
+  createOrderInApi,
+  updateOrderEverywhere,
+} from "@/lib/storeApi";
 
 type StripeStatus = { configured: boolean; mode: "live" | "test" | "not_configured" };
 
@@ -130,9 +134,12 @@ export default function CheckoutPage() {
       }
       setPaying(true);
       // Save the order first as "Awaiting payment" so the admin has a
-      // record even if the buyer abandons Stripe Checkout.
+      // record even if the buyer abandons Stripe Checkout. v8.5: saved
+      // locally AND to MongoDB (the API call is best-effort — the local
+      // order is the fallback if the database is unreachable).
       const order = buildOrder(ref, "stripe");
       addOrder(order);
+      await createOrderInApi(order);
       try {
         const res = await fetch("/api/checkout", {
           method: "POST",
@@ -159,7 +166,7 @@ export default function CheckoutPage() {
           setSubmitting(false);
           return;
         }
-        if (data.sessionId) updateOrder(ref, { stripeSessionId: data.sessionId });
+        if (data.sessionId) updateOrderEverywhere(ref, { stripeSessionId: data.sessionId });
         clear();
         window.location.href = data.url;
       } catch {
@@ -179,6 +186,11 @@ export default function CheckoutPage() {
     // (now empty) cart, not back to a stale success screen.
     const order = buildOrder(ref, "pay-later");
     addOrder(order);
+    // v8.5: wait for the MongoDB save before leaving, so the
+    // confirmation page can find the order in the database even on
+    // another device. If the database is unreachable the local order
+    // still exists and the confirmation page reads that instead.
+    await createOrderInApi(order);
     clear();
     router.replace(`/checkout/confirmation?ref=${ref}`);
   }
@@ -363,7 +375,8 @@ export default function CheckoutPage() {
               <a href="mailto:support@brandforgepromo.com" className="font-bold underline">support@brandforgepromo.com</a>
             </p>
             <p className="mt-2 text-xs text-slate-500">
-              Pay Later orders are saved in this browser and appear in the store admin (Orders) on this device — view
+              Pay Later orders are saved in the store database and appear in
+              the store admin (Orders) on any device — view
               them at /admin. The art team emails your free proof by hand; automatic email is not connected yet.
             </p>
           </section>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   loadDeliveryOptions,
   resetDeliveryOptions,
@@ -8,6 +8,11 @@ import {
   validateDeliveryOptions,
   type DeliveryOption,
 } from "@/lib/delivery";
+import {
+  fetchMongoDeliveryOptions,
+  mergeMongoDeliveryOptions,
+  saveDeliveryOptionsToApi,
+} from "@/lib/storeApi";
 import { money } from "@/lib/data";
 import { AdminPageHeader } from "@/components/admin/AdminUI";
 
@@ -22,6 +27,20 @@ export default function AdminDelivery() {
   const [errors, setErrors] = useState<string[]>([]);
   const [saved, setSaved] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+
+  // v8.5: delivery options also live in MongoDB — fetch them after mount
+  // and merge (MongoDB wins when this browser still holds the untouched
+  // defaults). The storefront picker reads the same API.
+  useEffect(() => {
+    let cancelled = false;
+    void fetchMongoDeliveryOptions().then((mongo) => {
+      if (cancelled || !mongo) return;
+      setOptions((current) => mergeMongoDeliveryOptions(current, mongo));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   function update(id: string, patch: Partial<DeliveryOption>) {
     setOptions((prev) => prev.map((o) => (o.id === id ? { ...o, ...patch } : o)));
@@ -59,6 +78,7 @@ export default function AdminDelivery() {
     setErrors(errs);
     if (errs.length > 0) return;
     saveDeliveryOptions(options);
+    void saveDeliveryOptionsToApi(options);
     setSaved(true);
   }
 
@@ -74,7 +94,7 @@ export default function AdminDelivery() {
     <div>
       <AdminPageHeader
         title="Delivery options"
-        subtitle="Set the delivery speeds buyers can pick. The delivery date is always counted from today — e.g. Rush (3 days) ordered today arrives in 3 days. The extra charge is added once per order, on top of the product total and shipping, and is shown to the buyer before they add to cart. Saved in this browser only — delivery options become server-wide with the Medusa backend."
+        subtitle="Set the delivery speeds buyers can pick. The delivery date is always counted from today — e.g. Rush (3 days) ordered today arrives in 3 days. The extra charge is added once per order, on top of the product total and shipping, and is shown to the buyer before they add to cart. Saved in the store database, so every device and buyer sees the same options — this browser keeps a copy as fallback."
       />
 
       {errors.length > 0 && (

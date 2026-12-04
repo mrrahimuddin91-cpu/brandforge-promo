@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { formatShortDate, money } from "@/lib/data";
-import { loadOrders, updateOrder, type Order } from "@/lib/admin";
+import { loadOrders, type Order } from "@/lib/admin";
+import { fetchMongoOrder, updateOrderEverywhere } from "@/lib/storeApi";
 import {
   decodePayLinkSummary,
   orderToPayLinkSummary,
@@ -22,17 +23,26 @@ export default function PayInner() {
 
   // The order, derived during render (no setState-in-effect): first the
   // order encoded in the link (works on any device), then — as a
-  // fallback — an order saved in THIS browser.
+  // fallback — an order saved in THIS browser, then (v8.5) the order in
+  // MongoDB, fetched after mount.
+  const [mongoOrder, setMongoOrder] = useState<Order | null>(null);
+  useEffect(() => {
+    if (encoded || !ref) return;
+    let cancelled = false;
+    void fetchMongoOrder(ref).then((o) => {
+      if (!cancelled && o) setMongoOrder(o);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [encoded, ref]);
   const summary: PayLinkSummary | null = useMemo(() => {
     const fromLink = decodePayLinkSummary(encoded);
     if (fromLink) return fromLink;
     const local = loadOrders().find((o: Order) => o.ref === ref);
-    return local ? orderToPayLinkSummary(local) : null;
-  }, [encoded, ref]);
-  const foundLocally = useMemo(
-    () => (summary ? loadOrders().some((o: Order) => o.ref === summary.ref) : false),
-    [summary],
-  );
+    if (local) return orderToPayLinkSummary(local);
+    return mongoOrder ? orderToPayLinkSummary(mongoOrder) : null;
+  }, [encoded, ref, mongoOrder]);
   const [stripeStatus, setStripeStatus] = useState<StripeStatus | null>(null);
   const [stripeError, setStripeError] = useState("");
   const [paying, setPaying] = useState(false);
@@ -85,8 +95,10 @@ export default function PayInner() {
       }
       // Link this Stripe session to the order in THIS browser, so the
       // success page (and the admin) can mark it Paid on return.
-      if (foundLocally && data.sessionId) {
-        updateOrder(summary.ref, { stripeSessionId: data.sessionId, paymentStatus: "pending" });
+      // v8.5: also patch MongoDB, so a payment made on another device is
+      // recorded server-side even when this browser has no local copy.
+      if (data.sessionId) {
+        updateOrderEverywhere(summary.ref, { stripeSessionId: data.sessionId, paymentStatus: "pending" });
       }
       window.location.href = data.url;
     } catch {
